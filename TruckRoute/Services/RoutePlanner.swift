@@ -41,10 +41,15 @@ final class RoutePlanner {
             progressNote = nil
         }
 
-        plannedSignature = Self.signature(loads: loads, homeBase: homeBase)
+        // Recorded only alongside the route it describes. Stamping it up front
+        // meant a plan that failed (home base not found) marked the *previous*
+        // route as current, hiding the stale warning on a route that no longer
+        // matched the board.
+        let signature = Self.signature(loads: loads, homeBase: homeBase)
 
         guard !loads.isEmpty else {
             route = PlannedRoute()
+            plannedSignature = signature
             return
         }
 
@@ -157,6 +162,7 @@ final class RoutePlanner {
         }
 
         route = PlannedRoute(stops: stops, skipped: skipped)
+        plannedSignature = signature
         await measureLegs()
     }
 
