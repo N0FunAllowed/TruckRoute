@@ -46,11 +46,11 @@ struct LoadFormView: View {
     /// Concise, in-form validation for the handful of ways this schedule can
     /// contradict itself. Nil means the schedule is fine to save.
     private var scheduleError: String? {
-        if hasPickupWindowEnd && pickupWindowEnd <= pickupDate {
+        if hasPickupWindowEnd && !Self.endsAfter(pickupWindowEnd, pickupDate) {
             return "Pickup window must end after it starts."
         }
         if hasDeliveryWindow {
-            if deliveryWindowEnd <= deliveryWindowStart {
+            if !Self.endsAfter(deliveryWindowEnd, deliveryWindowStart) {
                 return "Delivery window must end after it starts."
             }
             if deliveryWindowStart < pickupDate {
@@ -195,8 +195,20 @@ struct LoadFormView: View {
         }
     }
 
+    /// Whether `end` is at least a minute after `start`.
+    ///
+    /// The pickers only show minutes, so two times inside the same minute look
+    /// identical on screen. Comparing raw dates let them through anyway: every
+    /// date field starts as its own `Date.now`, microseconds apart, so turning
+    /// on a delivery window for a load whose pickup had already passed showed
+    /// "Opens 14:48 · Closes 14:48", passed validation as a real window, and
+    /// was never given its default length.
+    static func endsAfter(_ end: Date, _ start: Date) -> Bool {
+        end.timeIntervalSince(start) >= 60
+    }
+
     private func seedPickupWindow() {
-        guard hasPickupWindowEnd, pickupWindowEnd <= pickupDate else { return }
+        guard hasPickupWindowEnd, !Self.endsAfter(pickupWindowEnd, pickupDate) else { return }
         pickupWindowEnd = pickupDate.addingTimeInterval(2 * 3600)
     }
 
@@ -205,7 +217,7 @@ struct LoadFormView: View {
         if deliveryWindowStart < pickupDate {
             deliveryWindowStart = pickupDate.addingTimeInterval(4 * 3600)
         }
-        if deliveryWindowEnd <= deliveryWindowStart {
+        if !Self.endsAfter(deliveryWindowEnd, deliveryWindowStart) {
             deliveryWindowEnd = deliveryWindowStart.addingTimeInterval(4 * 3600)
         }
         // Adding a window can push past a deadline that was fine without one.
