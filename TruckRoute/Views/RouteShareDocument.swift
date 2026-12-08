@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 struct RouteShareDocument: Transferable {
     let route: PlannedRoute
     let unit: DistanceUnit
+    let costs: OperatingCosts
 
     /// Set only by tests that need a fixed timestamp. Left nil in the app so
     /// the sheet is stamped when it's actually exported: `ShareLink` rebuilds
@@ -18,9 +19,10 @@ struct RouteShareDocument: Transferable {
     /// anyone taps Share.
     private let pinnedDate: Date?
 
-    init(route: PlannedRoute, unit: DistanceUnit, generatedAt: Date? = nil) {
+    init(route: PlannedRoute, unit: DistanceUnit, costs: OperatingCosts = .none, generatedAt: Date? = nil) {
         self.route = route
         self.unit = unit
+        self.costs = costs
         self.pinnedDate = generatedAt
     }
 
@@ -28,7 +30,12 @@ struct RouteShareDocument: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .pdf) { document in
-            RoutePDFRenderer.data(for: document.route, unit: document.unit, generatedAt: document.generatedAt)
+            RoutePDFRenderer.data(
+                for: document.route,
+                unit: document.unit,
+                costs: document.costs,
+                generatedAt: document.generatedAt
+            )
         }
         .suggestedFileName { document in
             RoutePDFRenderer.suggestedFileName(generatedAt: document.generatedAt)

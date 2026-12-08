@@ -24,6 +24,7 @@ struct LoadFormView: View {
     @State private var serviceDurationMinutes = Load.defaultServiceDurationMinutes
     @State private var notes = ""
     @State private var rateText = ""
+    @State private var extraCostText = ""
 
     /// `onAppear` fires again every time the place picker pops back to this
     /// form. Reloading the stored load then would throw away the place just
@@ -33,7 +34,7 @@ struct LoadFormView: View {
     @State private var isConfirmingDelete = false
 
     private var canSave: Bool {
-        pickup != nil && dropoff != nil && scheduleError == nil && rateError == nil
+        pickup != nil && dropoff != nil && scheduleError == nil && rateError == nil && extraCostError == nil
     }
 
     /// Something was typed in the rate field but it isn't a number. Saving
@@ -41,6 +42,11 @@ struct LoadFormView: View {
     private var rateError: String? {
         guard !rateText.trimmed.isEmpty, MoneyInput.parse(rateText) == nil else { return nil }
         return "Rate isn't a number."
+    }
+
+    private var extraCostError: String? {
+        guard !extraCostText.trimmed.isEmpty, MoneyInput.parse(extraCostText) == nil else { return nil }
+        return "Extra costs isn't a number."
     }
 
     /// Concise, in-form validation for the handful of ways this schedule can
@@ -138,10 +144,16 @@ struct LoadFormView: View {
                         Label(rateError, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
+                    TextField("Extra costs (tolls, lumper)", text: $extraCostText)
+                        .keyboardType(.decimalPad)
+                    if let extraCostError {
+                        Label(extraCostError, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
                 } header: {
                     Text("Pay")
                 } footer: {
-                    Text("What the load pays. The route works out your rate per mile across loaded and empty miles.")
+                    Text("What the load pays, and anything it costs on top of your cost per mile in Settings. The route works out your rate and profit across loaded and empty miles.")
                 }
 
                 Section("Details") {
@@ -245,6 +257,9 @@ struct LoadFormView: View {
         if let rate = load.rate {
             rateText = MoneyInput.text(for: rate)
         }
+        if let extra = load.extraCost {
+            extraCostText = MoneyInput.text(for: extra)
+        }
         if let windowEnd = load.pickupWindowEnd {
             hasPickupWindowEnd = true
             pickupWindowEnd = windowEnd
@@ -280,6 +295,7 @@ struct LoadFormView: View {
         target.serviceDurationMinutes = serviceDurationMinutes
         target.notes = notes
         target.rate = MoneyInput.parse(rateText)
+        target.extraCost = MoneyInput.parse(extraCostText)
 
         dismiss()
     }

@@ -8,6 +8,9 @@ struct RouteView: View {
     @AppStorage(DistanceUnit.storageKey) private var unit = DistanceUnit.miles
     /// Read so the route redraws when the currency is changed in Settings.
     @AppStorage(Currency.storageKey) private var currencyCode = ""
+    @AppStorage(OperatingCosts.storageKey) private var costPerMeter = 0.0
+
+    private var costs: OperatingCosts { OperatingCosts(perMeter: costPerMeter) }
     @State private var planner = RoutePlanner()
 
     private var homeBase: Place? {
@@ -61,7 +64,7 @@ struct RouteView: View {
                 if let route = planner.route, !route.stops.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
                         ShareLink(
-                            item: RouteShareDocument(route: route, unit: unit),
+                            item: RouteShareDocument(route: route, unit: unit, costs: costs),
                             preview: SharePreview("Route sheet")
                         ) {
                             Label("Share", systemImage: "square.and.arrow.up")
@@ -124,12 +127,12 @@ struct RouteView: View {
 
             Section {
                 ForEach(Array(route.stops.enumerated()), id: \.element.id) { index, stop in
-                    RouteStopRow(index: index, stop: stop, unit: unit)
+                    RouteStopRow(index: index, stop: stop, unit: unit, costs: costs)
                 }
             } header: {
                 Text("\(route.workingStopCount) stops")
             } footer: {
-                RouteSummary(route: route, unit: unit)
+                RouteSummary(route: route, unit: unit, costs: costs)
             }
 
             if !route.skipped.isEmpty {
@@ -156,6 +159,7 @@ struct RouteView: View {
 private struct RouteSummary: View {
     let route: PlannedRoute
     let unit: DistanceUnit
+    let costs: OperatingCosts
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -166,6 +170,17 @@ private struct RouteSummary: View {
             if let total = route.totalRate, let perUnit = route.rate(per: unit) {
                 Text("\(Format.money(total)) · \(Format.rate(perUnit, per: unit)) loaded + empty")
                     .fontWeight(.semibold)
+            }
+            if let profit = route.profit(costs) {
+                Text("Costs \(Format.money(route.totalCosts(costs))) · you keep \(Format.money(profit))"
+                    + (route.profit(per: unit, costs: costs).map { " · \(Format.rate($0, per: unit))" } ?? ""))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(profit >= 0 ? Color.green : Color.red)
+                if let emptyCost = route.emptyMilesCost(costs), emptyCost > 0 {
+                    Text("Empty miles cost you \(Format.money(emptyCost)), the run home included.")
+                }
+            } else if route.totalRate != nil {
+                Text("Add your cost per \(unit.singular) in Settings to see what you keep.")
             }
             if route.unmeasuredLegs > 0 {
                 Text("\(route.unmeasuredLegs) leg\(route.unmeasuredLegs == 1 ? "" : "s") couldn't be measured, so these totals are low.")
@@ -183,6 +198,7 @@ private struct RouteStopRow: View {
     let index: Int
     let stop: RouteStop
     let unit: DistanceUnit
+    let costs: OperatingCosts
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -240,6 +256,11 @@ private struct RouteStopRow: View {
                             ?? Format.money(rate))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.green)
+                    }
+                    if let profit = stop.profit(costs) {
+                        Text("You keep \(Format.money(profit))")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(profit >= 0 ? Color.green : Color.red)
                     }
                 }
 

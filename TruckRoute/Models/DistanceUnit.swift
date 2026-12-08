@@ -19,6 +19,14 @@ enum DistanceUnit: String, CaseIterable, Identifiable {
         }
     }
 
+    /// For sentences: "per mile", "every kilometer".
+    var singular: String {
+        switch self {
+        case .miles: "mile"
+        case .kilometers: "kilometer"
+        }
+    }
+
     var abbreviation: String {
         switch self {
         case .miles: "mi"

@@ -24,6 +24,10 @@ final class Load {
     var notes: String
     /// What the load pays, before any costs. Nil when it isn't known yet.
     var rate: Double?
+    /// Anything this load costs on top of the per-mile cost in Settings:
+    /// tolls, a lumper fee, a scale ticket. Nil when there's nothing extra.
+    /// Optional with an inline default so existing rows migrate untouched.
+    var extraCost: Double? = nil
     /// Delivered loads are done — kept for the record, but out of the way of
     /// both the working list and route planning. Inline default for the
     /// same migration reason as `serviceDurationMinutes`: master already
@@ -44,6 +48,7 @@ final class Load {
         serviceDurationMinutes: Int = Load.defaultServiceDurationMinutes,
         notes: String = "",
         rate: Double? = nil,
+        extraCost: Double? = nil,
         isDelivered: Bool = false
     ) {
         self.reference = reference
@@ -57,6 +62,7 @@ final class Load {
         self.serviceDurationMinutes = serviceDurationMinutes
         self.notes = notes
         self.rate = rate
+        self.extraCost = extraCost
         self.isDelivered = isDelivered
     }
 

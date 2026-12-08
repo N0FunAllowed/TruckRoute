@@ -15,7 +15,12 @@ enum RoutePDFRenderer {
     private static let bodyFont = UIFont.systemFont(ofSize: 11)
     private static let smallFont = UIFont.systemFont(ofSize: 9)
 
-    static func data(for route: PlannedRoute, unit: DistanceUnit, generatedAt: Date = .now) -> Data {
+    static func data(
+        for route: PlannedRoute,
+        unit: DistanceUnit,
+        costs: OperatingCosts = .none,
+        generatedAt: Date = .now
+    ) -> Data {
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: pageSize))
         var cursor: CGFloat = margin
 
@@ -95,10 +100,32 @@ enum RoutePDFRenderer {
                 }
 
                 if let rate = stop.loadRate, stop.kind == .dropoff {
-                    draw("Pay \(Format.money(rate))", font: bodyFont, color: .darkGray, context)
+                    let keep = stop.profit(costs).map { " · You keep \(Format.money($0))" } ?? ""
+                    draw("Pay \(Format.money(rate))\(keep)", font: bodyFont, color: .darkGray, context)
                 }
 
                 cursor += 8
+            }
+
+            if route.totalDistance > 0 {
+                cursor += 8
+                draw("Totals", font: headerFont, context)
+                draw(
+                    "\(Format.distance(route.totalDistance, in: unit)) · \(Format.duration(route.totalTravelTime)) driving · \(Format.distance(route.emptyDistance, in: unit)) empty",
+                    font: bodyFont,
+                    context
+                )
+                if let total = route.totalRate {
+                    draw("Pay \(Format.money(total))", font: bodyFont, context)
+                }
+                if let profit = route.profit(costs) {
+                    draw(
+                        "Costs \(Format.money(route.totalCosts(costs))) · You keep \(Format.money(profit))",
+                        font: bodyFont,
+                        color: profit >= 0 ? .black : .systemRed,
+                        context
+                    )
+                }
             }
 
             if !route.skipped.isEmpty {

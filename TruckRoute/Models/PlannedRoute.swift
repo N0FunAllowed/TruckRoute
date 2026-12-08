@@ -28,6 +28,8 @@ struct RouteStop: Identifiable {
     let day: Date?
     /// What the load this stop belongs to pays. Nil on the start.
     let loadRate: Double?
+    /// The load's own extra costs (tolls, lumper). Nil when there are none.
+    let loadExtraCost: Double?
 
     /// The earliest this stop can be worked — arriving before this means
     /// waiting. Nil means no window, so any arrival time is fine.
@@ -48,6 +50,7 @@ struct RouteStop: Identifiable {
         loadReference: String?,
         day: Date?,
         loadRate: Double?,
+        loadExtraCost: Double? = nil,
         windowStart: Date? = nil,
         deadline: Date? = nil,
         serviceDurationMinutes: Int = 0
@@ -59,6 +62,7 @@ struct RouteStop: Identifiable {
         self.loadReference = loadReference
         self.day = day
         self.loadRate = loadRate
+        self.loadExtraCost = loadExtraCost
         self.windowStart = windowStart
         self.deadline = deadline
         self.serviceDurationMinutes = serviceDurationMinutes
@@ -100,6 +104,22 @@ struct RouteStop: Identifiable {
     func rate(per unit: DistanceUnit) -> Double? {
         guard let loadRate, let allMiles, allMiles > 0 else { return nil }
         return loadRate / (allMiles / unit.metersPerUnit)
+    }
+
+    /// What this load leaves after its costs: pay, less the per-mile cost of
+    /// every mile driven for it (the empty run to the pickup included), less
+    /// its own extras. Only on drop-offs, and nil when there's no pay, no
+    /// costs entered at all, or the per-mile cost applies but a leg wasn't
+    /// measured, since a missing leg would overstate the profit.
+    func profit(_ costs: OperatingCosts) -> Double? {
+        guard kind == .dropoff, let loadRate else { return nil }
+        guard costs.isSet || loadExtraCost != nil else { return nil }
+        var result = loadRate - (loadExtraCost ?? 0)
+        if costs.isSet {
+            guard let allMiles else { return nil }
+            result -= allMiles * costs.perMeter
+        }
+        return result
     }
 }
 
@@ -166,6 +186,45 @@ struct PlannedRoute {
     func rate(per unit: DistanceUnit) -> Double? {
         guard let totalRate, totalDistance > 0 else { return nil }
         return totalRate / (totalDistance / unit.metersPerUnit)
+    }
+
+    /// Every load's extras added up.
+    var totalExtraCosts: Double {
+        stops.filter { $0.kind == .dropoff }.compactMap(\.loadExtraCost).reduce(0, +)
+    }
+
+    /// Whether there's anything to take away from the pay at all.
+    func hasCosts(_ costs: OperatingCosts) -> Bool {
+        costs.isSet || totalExtraCosts > 0
+    }
+
+    /// The per-mile cost of every mile on the route, the run home included.
+    func mileageCost(_ costs: OperatingCosts) -> Double? {
+        costs.isSet ? totalDistance * costs.perMeter : nil
+    }
+
+    /// What the empty miles alone cost: the price of deadhead in money.
+    func emptyMilesCost(_ costs: OperatingCosts) -> Double? {
+        costs.isSet ? emptyDistance * costs.perMeter : nil
+    }
+
+    /// Mileage cost plus every load's extras.
+    func totalCosts(_ costs: OperatingCosts) -> Double {
+        (mileageCost(costs) ?? 0) + totalExtraCosts
+    }
+
+    /// Pay less every cost. This is the week's, so it includes the empty run
+    /// home that no single load carries; the loads' own profits add up to a
+    /// little more than this by exactly that leg's cost.
+    func profit(_ costs: OperatingCosts) -> Double? {
+        guard let totalRate, hasCosts(costs) else { return nil }
+        return totalRate - totalCosts(costs)
+    }
+
+    /// Profit over every mile of the route.
+    func profit(per unit: DistanceUnit, costs: OperatingCosts) -> Double? {
+        guard let profit = profit(costs), totalDistance > 0 else { return nil }
+        return profit / (totalDistance / unit.metersPerUnit)
     }
 
     /// Fills in `allMiles` on every drop-off from the legs already measured.

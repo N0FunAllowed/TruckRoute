@@ -127,6 +127,7 @@ final class RoutePlanner {
                     loadReference: entry.load.displayName,
                     day: day,
                     loadRate: entry.load.rate,
+                    loadExtraCost: entry.load.extraCost,
                     windowStart: entry.load.pickupDate,
                     deadline: entry.load.pickupWindowEnd,
                     serviceDurationMinutes: entry.load.serviceDurationMinutes
@@ -139,6 +140,7 @@ final class RoutePlanner {
                     loadReference: entry.load.displayName,
                     day: day,
                     loadRate: entry.load.rate,
+                    loadExtraCost: entry.load.extraCost,
                     windowStart: entry.load.deliveryWindowStart,
                     deadline: entry.load.deliveryWindowEnd ?? entry.load.deliveryDate,
                     serviceDurationMinutes: entry.load.serviceDurationMinutes
@@ -210,6 +212,7 @@ final class RoutePlanner {
             hasher.combine(load.deliveryWindowEnd)
             hasher.combine(load.serviceDurationMinutes)
             hasher.combine(load.rate)
+            hasher.combine(load.extraCost)
             hasher.combine(load.isDelivered)
             perLoad.append(hasher.finalize())
         }

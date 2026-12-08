@@ -6,6 +6,15 @@ struct SettingsView: View {
     @AppStorage(DistanceUnit.storageKey) private var unit = DistanceUnit.miles
     /// Empty until chosen, which means "follow the phone's region".
     @AppStorage(Currency.storageKey) private var currencyCode = ""
+    @AppStorage(OperatingCosts.storageKey) private var costPerMeter = 0.0
+    /// What's in the cost field, kept apart from the stored value so typing
+    /// "2." doesn't get reformatted out from under the cursor.
+    @State private var costText = ""
+
+    private var costError: String? {
+        guard !costText.trimmed.isEmpty, MoneyInput.parse(costText) == nil else { return nil }
+        return "Cost isn't a number."
+    }
 
     private var homeBase: Place? {
         places.first(where: \.isHomeBase)
@@ -37,6 +46,23 @@ struct SettingsView: View {
                     Text("Money")
                 } footer: {
                     Text("Changes the symbol only — amounts aren't converted.")
+                }
+
+                Section {
+                    HStack {
+                        Text("Cost per \(unit.abbreviation)")
+                        TextField("Not set", text: $costText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    if let costError {
+                        Label(costError, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                } header: {
+                    Text("Costs")
+                } footer: {
+                    Text("Fuel, maintenance, insurance, payments — what the truck costs to run per \(unit.singular). It's charged on every \(unit.singular), empty ones too, so the route can show what you actually keep.")
                 }
 
                 Section {
@@ -74,6 +100,24 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .onAppear(perform: showStoredCost)
+            .onChange(of: unit) { showStoredCost() }
+            .onChange(of: costText) { storeCost() }
+        }
+    }
+
+    private func showStoredCost() {
+        let costs = OperatingCosts(perMeter: costPerMeter)
+        costText = costs.isSet ? MoneyInput.text(for: costs.perUnit(unit)) : ""
+    }
+
+    /// Saved as the user types; anything that isn't a number is left unsaved
+    /// and flagged, and an empty field clears the cost.
+    private func storeCost() {
+        if costText.trimmed.isEmpty {
+            costPerMeter = 0
+        } else if let amount = MoneyInput.parse(costText) {
+            costPerMeter = OperatingCosts.fromPerUnit(amount, unit: unit).perMeter
         }
     }
 
