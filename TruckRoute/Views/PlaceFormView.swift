@@ -88,6 +88,7 @@ struct PlaceFormView: View {
                 }
             }
             .navigationTitle(place == nil ? "New Address" : "Edit Address")
+            .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

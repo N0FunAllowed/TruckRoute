@@ -114,6 +114,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .keyboardDoneButton()
             .onAppear(perform: showStoredCost)
             .onChange(of: unit) { showStoredCost() }
             .onChange(of: costText) { storeCost() }

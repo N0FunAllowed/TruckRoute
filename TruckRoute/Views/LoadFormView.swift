@@ -193,6 +193,7 @@ struct LoadFormView: View {
                 }
             }
             .navigationTitle(load == nil ? "New Load" : "Edit Load")
+            .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
