@@ -126,6 +126,12 @@ enum RoutePDFRenderer {
                         context
                     )
                 }
+                draw(
+                    "Miles and drive times are car estimates from Apple Maps; check truck restrictions on your own route.",
+                    font: smallFont,
+                    color: .darkGray,
+                    context
+                )
             }
 
             if !route.skipped.isEmpty {

@@ -19,8 +19,13 @@ enum Currency {
     }
 
     /// The currency to show amounts in right now.
-    static var current: String {
-        let stored = UserDefaults.standard.string(forKey: storageKey) ?? ""
+    static var current: String { current(in: .standard) }
+
+    /// Takes the defaults to read so tests never touch the app's own settings:
+    /// they run inside the app, and on a phone with real data that would
+    /// overwrite the owner's choice.
+    static func current(in defaults: UserDefaults) -> String {
+        let stored = defaults.string(forKey: storageKey) ?? ""
         return stored.isEmpty ? regionDefault : stored
     }
 

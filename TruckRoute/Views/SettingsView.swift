@@ -7,6 +7,7 @@ struct SettingsView: View {
     /// Empty until chosen, which means "follow the phone's region".
     @AppStorage(Currency.storageKey) private var currencyCode = ""
     @AppStorage(OperatingCosts.storageKey) private var costPerMeter = 0.0
+    @AppStorage(NavigationApp.storageKey) private var navigationApp = NavigationApp.appleMaps
     /// What's in the cost field, kept apart from the stored value so typing
     /// "2." doesn't get reformatted out from under the cursor.
     @State private var costText = ""
@@ -46,6 +47,19 @@ struct SettingsView: View {
                     Text("Money")
                 } footer: {
                     Text("Changes the symbol only — amounts aren't converted.")
+                }
+
+                Section {
+                    Picker("Directions in", selection: $navigationApp) {
+                        ForEach(NavigationApp.allCases) { app in
+                            Text(app.label).tag(app)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Directions")
+                } footer: {
+                    Text("Both give car directions and don't know about low bridges, weight limits or truck-restricted roads. The route's miles and drive times are car estimates too.")
                 }
 
                 Section {

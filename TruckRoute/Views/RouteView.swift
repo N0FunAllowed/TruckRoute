@@ -186,6 +186,8 @@ private struct RouteSummary: View {
                 Text("\(route.unmeasuredLegs) leg\(route.unmeasuredLegs == 1 ? "" : "s") couldn't be measured, so these totals are low.")
                     .foregroundStyle(.orange)
             }
+            Text("Miles and drive times are car estimates; they don't account for truck restrictions.")
+                .foregroundStyle(.secondary)
             if route.stopsWithUnknownSchedule > 0 {
                 Text("\(route.stopsWithUnknownSchedule) stop\(route.stopsWithUnknownSchedule == 1 ? "" : "s") have no arrival time, because the drive to them couldn't be measured.")
                     .foregroundStyle(.orange)
@@ -199,6 +201,8 @@ private struct RouteStopRow: View {
     let stop: RouteStop
     let unit: DistanceUnit
     let costs: OperatingCosts
+    @AppStorage(NavigationApp.storageKey) private var navigationApp = NavigationApp.appleMaps
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -286,6 +290,10 @@ private struct RouteStopRow: View {
     }
 
     private func openInMaps() {
+        if let url = navigationApp.directionsURL(to: stop.coordinate) {
+            openURL(url)
+            return
+        }
         let item = MKMapItem(placemark: MKPlacemark(coordinate: stop.coordinate))
         item.name = stop.placeName.isEmpty ? stop.address : stop.placeName
         item.openInMaps(launchOptions: [

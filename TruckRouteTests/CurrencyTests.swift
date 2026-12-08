@@ -3,9 +3,11 @@ import XCTest
 
 final class CurrencyTests: XCTestCase {
     private let us = Locale(identifier: "en_US")
+    /// A scratch store, so nothing here touches the app's real settings.
+    private let defaults = UserDefaults(suiteName: "CurrencyTests")!
 
     override func tearDown() {
-        UserDefaults.standard.removeObject(forKey: Currency.storageKey)
+        defaults.removePersistentDomain(forName: "CurrencyTests")
         super.tearDown()
     }
 
@@ -21,14 +23,13 @@ final class CurrencyTests: XCTestCase {
     }
 
     func testFollowsTheRegionUntilSomethingIsChosen() {
-        UserDefaults.standard.removeObject(forKey: Currency.storageKey)
-        XCTAssertEqual(Currency.current, Currency.regionDefault)
+        XCTAssertEqual(Currency.current(in: defaults), Currency.regionDefault)
 
-        UserDefaults.standard.set("CAD", forKey: Currency.storageKey)
-        XCTAssertEqual(Currency.current, "CAD")
+        defaults.set("CAD", forKey: Currency.storageKey)
+        XCTAssertEqual(Currency.current(in: defaults), "CAD")
 
-        UserDefaults.standard.set("", forKey: Currency.storageKey)
-        XCTAssertEqual(Currency.current, Currency.regionDefault)
+        defaults.set("", forKey: Currency.storageKey)
+        XCTAssertEqual(Currency.current(in: defaults), Currency.regionDefault)
     }
 
     func testTheRegionsCurrencyIsAlwaysOffered() {
