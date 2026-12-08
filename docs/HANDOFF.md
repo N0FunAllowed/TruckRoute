@@ -26,6 +26,15 @@ It arrived via an unrelated merge (PR #3, an "AI dev router") partway through, a
 - Swift 5 language mode (not 6), so strict-concurrency errors aren't in play. That also means `@MainActor` violations fail silently rather than at compile time — see the SE-0338 bug below.
 - A new stored property on a SwiftData `@Model` needs an **inline default on the property itself** (not just in `init`), or lightweight migration of existing rows breaks.
 
+## Update, 2026-12-08: it has now been run, and it's on TestFlight
+
+- **First simulator run** (iPhone 18 Pro, iOS 27): addresses with Apple Maps confirmation, home base, adding and editing loads, planning (map, ordered stops, times, deadhead, $/mi, totals), the PDF route sheet (paginated), and re-saving a $1,200 rate under a German locale all work.
+- **It found two bugs, both fixed with tests:** the first plan after adding a load called itself stale (the fingerprint hashed temporary SwiftData IDs; `d720ffb`), and turning on a delivery window for a load whose pickup had passed gave a zero-length window with no error (`9ba7550`). Also fixed: a failed replan hid the stale warning, and `run.sh` launched the old bundle ID (`66fa2fc`).
+- **TestFlight:** the app is "TruckRoute Dispatch". Builds 3 and 4 were uploaded on 2026-12-08 with the App Store Connect API key in `~/Documents/iOS Apps/API/` (not Xcode's account, whose login had expired). The "Internal Testing" group does **not** pick up new builds by itself: add each one after it finishes processing.
+- **Still undecided:** in a German region, amounts show as "1.200 €". The app formats money in the phone's local currency; for a US operation that's only right if the phone is set to the US.
+
+59 tests now.
+
 ## Where things stand
 
 **Branch:** `claude/trucking-app-routing-prompt-5ckvae` · **PR #9** · base `master`
