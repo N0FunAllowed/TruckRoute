@@ -127,3 +127,13 @@ CI now also builds Release for arm64 device, not just Debug for a simulator — 
 3. **Decide the unknown-schedule asymmetry** — the one open design question.
 4. **Rework #6 on top of `master`** once #9 is in — note the merge that git calls clean but that won't compile.
 5. Issue #7 (automated Claude review workflow) is unstarted and wants a security review first.
+
+## Update, 2026-12-08 (later): build 5
+
+Built from the comparison with similar apps (trucker load-profit and route tools). Each piece is its own commit with tests (92 in all) and was checked in the simulator:
+
+- **Currency** (`Currency.swift`): picked in Settings; changes the symbol only, never converts.
+- **Costs and profit** (`OperatingCosts.swift`, issue #5, replacing PR #6): one cost per mile in Settings, charged on every mile including deadhead, plus optional extra costs per load. The route and PDF show "You keep" per load and for the week, profit per mile, and what the empty miles cost.
+- **Directions** (`NavigationApp.swift`): Apple Maps or Google Maps. The app, the route summary and the PDF all say the miles and times are car estimates, since MapKit has no truck routing.
+- **Is it worth it?** (`LoadComparison.swift`, `LoadCheckSection.swift`): on the load form, plans the pickup day with and without the load. The planner now takes `PlanLoad` values and caches measured legs.
+- **History tab** (`History.swift`, `HistoryView.swift`): delivered loads by week or customer. It uses the miles each plan writes onto the load (`routeDistance`, `routeLoadedDistance`).
