@@ -27,7 +27,8 @@ final class RoutePlanner {
         self.coordinateResolver = coordinateResolver
     }
 
-    /// Orders the week's loads and measures each leg.
+    /// Orders the week's loads and measures each leg, publishing progress and
+    /// the route as it goes. This is what the Route tab runs.
     ///
     /// Loads are grouped by pickup day so the truck never runs a Friday load on
     /// Monday. `RouteOrdering` then decides the order within each day — see
@@ -53,16 +54,36 @@ final class RoutePlanner {
             return
         }
 
-        progressNote = "Looking up addresses…"
+        do {
+            _ = try await build(loads.map(PlanLoad.init), from: homeBase, publishing: true, signature: signature)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Plans loads without touching anything the Route tab shows: no progress,
+    /// no published route, no fingerprint. For "what if" questions, like
+    /// whether a load is worth adding to a day.
+    func evaluate(_ loads: [PlanLoad], from homeBase: Place) async throws -> PlannedRoute {
+        guard !loads.isEmpty else { return PlannedRoute() }
+        return try await build(loads, from: homeBase, publishing: false, signature: nil)
+    }
+
+    private func build(
+        _ loads: [PlanLoad],
+        from homeBase: Place,
+        publishing: Bool,
+        signature: Int?
+    ) async throws -> PlannedRoute {
+        if publishing { progressNote = "Looking up addresses…" }
         let start: CLLocationCoordinate2D
         do {
             start = try await coordinateResolver.resolve(homeBase)
         } catch {
-            errorMessage = "Couldn't find the address for \(homeBase.displayName), your home base."
-            return
+            throw PlanningError.homeBaseNotFound(homeBase.displayName)
         }
 
-        var routable: [(load: Load, pickup: CLLocationCoordinate2D, dropoff: CLLocationCoordinate2D)] = []
+        var routable: [(load: PlanLoad, pickup: CLLocationCoordinate2D, dropoff: CLLocationCoordinate2D)] = []
         var skipped: [SkippedLoad] = []
 
         for load in loads {
@@ -163,9 +184,13 @@ final class RoutePlanner {
             ))
         }
 
-        route = PlannedRoute(stops: stops, skipped: skipped)
-        plannedSignature = signature
-        await measureLegs()
+        var working = PlannedRoute(stops: stops, skipped: skipped)
+        if publishing {
+            route = working
+            plannedSignature = signature
+        }
+        await measureLegs(&working, publishing: publishing)
+        return working
     }
 
     func clear() {
@@ -230,26 +255,44 @@ final class RoutePlanner {
     /// A leg that MapKit can't route (islands, bad address, throttling) stays
     /// nil rather than falling back to a straight line that would understate
     /// the real drive.
-    private func measureLegs() async {
-        guard var working = route else { return }
-
+    private func measureLegs(_ working: inout PlannedRoute, publishing: Bool) async {
         for index in working.stops.indices.dropFirst() {
-            progressNote = "Measuring leg \(index) of \(working.stops.count - 1)…"
+            if publishing {
+                progressNote = "Measuring leg \(index) of \(working.stops.count - 1)…"
+            }
 
             if let leg = await drivingRoute(
                 from: working.stops[index - 1].coordinate,
                 to: working.stops[index].coordinate
             ) {
-                working.stops[index].travelTime = leg.expectedTravelTime
+                working.stops[index].travelTime = leg.travelTime
                 working.stops[index].distance = leg.distance
                 working.stops[index].polyline = leg.polyline
             }
-            route = working
+            if publishing { route = working }
         }
 
         working.assignLoadMiles()
         working.stops = RouteScheduler.schedule(working.stops)
-        route = working
+        if publishing { route = working }
+    }
+
+    /// A measured leg, kept so the same drive isn't asked for twice. Checking
+    /// a load against a day plans that day twice, with and without it, and
+    /// most of the legs are the same; replanning an unchanged week asks for
+    /// the same legs again too. MapKit's times here aren't traffic-aware, so
+    /// a remembered leg is as good as a fresh one.
+    private struct MeasuredLeg {
+        let travelTime: TimeInterval
+        let distance: CLLocationDistance
+        let polyline: MKPolyline
+    }
+
+    @ObservationIgnored private var legCache: [String: MeasuredLeg] = [:]
+
+    private static func legKey(_ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D) -> String {
+        // About a metre of precision: the same place geocodes to the same spot.
+        String(format: "%.5f,%.5f>%.5f,%.5f", from.latitude, from.longitude, to.latitude, to.longitude)
     }
 
     /// MapKit throttles directions requests and starts refusing them once they
@@ -267,7 +310,10 @@ final class RoutePlanner {
     private func drivingRoute(
         from source: CLLocationCoordinate2D,
         to destination: CLLocationCoordinate2D
-    ) async -> MKRoute? {
+    ) async -> MeasuredLeg? {
+        let key = Self.legKey(source, destination)
+        if let known = legCache[key] { return known }
+
         // Two attempts: one paced normally, and if that was refused anyway, one
         // after a longer wait. Backing off further would cost more than the leg
         // is worth — it's reported as unmeasured instead.
@@ -279,7 +325,13 @@ final class RoutePlanner {
             request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
             request.transportType = .automobile
 
-            if let leg = try? await MKDirections(request: request).calculate().routes.first {
+            if let route = try? await MKDirections(request: request).calculate().routes.first {
+                let leg = MeasuredLeg(
+                    travelTime: route.expectedTravelTime,
+                    distance: route.distance,
+                    polyline: route.polyline
+                )
+                legCache[key] = leg
                 return leg
             }
         }
@@ -297,5 +349,79 @@ final class RoutePlanner {
             }
         }
         lastDirectionsRequest = ContinuousClock.now
+    }
+}
+
+/// Why a plan couldn't be made at all, as opposed to a load being left out.
+enum PlanningError: LocalizedError {
+    case homeBaseNotFound(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .homeBaseNotFound(let name):
+            "Couldn't find the address for \(name), your home base."
+        }
+    }
+}
+
+/// What planning needs from a load, as a plain value.
+///
+/// The planner used to take `Load` itself, which is a SwiftData model. A load
+/// that's only being considered (typed into the form, not saved) can't safely
+/// be one: pointing a new model at saved places can insert it into the store.
+/// Saved loads convert with `init(_:)`; the form builds one from its fields.
+struct PlanLoad {
+    var displayName: String
+    var pickup: Place?
+    var dropoff: Place?
+    var pickupDate: Date
+    var pickupWindowEnd: Date?
+    var deliveryDate: Date?
+    var deliveryWindowStart: Date?
+    var deliveryWindowEnd: Date?
+    var serviceDurationMinutes: Int
+    var rate: Double?
+    var extraCost: Double?
+
+    init(
+        displayName: String,
+        pickup: Place?,
+        dropoff: Place?,
+        pickupDate: Date,
+        pickupWindowEnd: Date? = nil,
+        deliveryDate: Date? = nil,
+        deliveryWindowStart: Date? = nil,
+        deliveryWindowEnd: Date? = nil,
+        serviceDurationMinutes: Int = Load.defaultServiceDurationMinutes,
+        rate: Double? = nil,
+        extraCost: Double? = nil
+    ) {
+        self.displayName = displayName
+        self.pickup = pickup
+        self.dropoff = dropoff
+        self.pickupDate = pickupDate
+        self.pickupWindowEnd = pickupWindowEnd
+        self.deliveryDate = deliveryDate
+        self.deliveryWindowStart = deliveryWindowStart
+        self.deliveryWindowEnd = deliveryWindowEnd
+        self.serviceDurationMinutes = serviceDurationMinutes
+        self.rate = rate
+        self.extraCost = extraCost
+    }
+
+    init(_ load: Load) {
+        self.init(
+            displayName: load.displayName,
+            pickup: load.pickup,
+            dropoff: load.dropoff,
+            pickupDate: load.pickupDate,
+            pickupWindowEnd: load.pickupWindowEnd,
+            deliveryDate: load.deliveryDate,
+            deliveryWindowStart: load.deliveryWindowStart,
+            deliveryWindowEnd: load.deliveryWindowEnd,
+            serviceDurationMinutes: load.serviceDurationMinutes,
+            rate: load.rate,
+            extraCost: load.extraCost
+        )
     }
 }

@@ -71,6 +71,25 @@ struct LoadFormView: View {
         return nil
     }
 
+    /// The load as typed so far, for checking it against its day before it's
+    /// saved. A plain value rather than a `Load`, so nothing is inserted.
+    private var candidate: PlanLoad? {
+        guard pickup != nil, dropoff != nil, scheduleError == nil else { return nil }
+        return PlanLoad(
+            displayName: reference.trimmed.isEmpty ? "This load" : reference.trimmed,
+            pickup: pickup,
+            dropoff: dropoff,
+            pickupDate: pickupDate,
+            pickupWindowEnd: hasPickupWindowEnd ? pickupWindowEnd : nil,
+            deliveryDate: hasDeliveryDate ? deliveryDate : nil,
+            deliveryWindowStart: hasDeliveryWindow ? deliveryWindowStart : nil,
+            deliveryWindowEnd: hasDeliveryWindow ? deliveryWindowEnd : nil,
+            serviceDurationMinutes: serviceDurationMinutes,
+            rate: MoneyInput.parse(rateText),
+            extraCost: MoneyInput.parse(extraCostText)
+        )
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -155,6 +174,8 @@ struct LoadFormView: View {
                 } footer: {
                     Text("What the load pays, and anything it costs on top of your cost per mile in Settings. The route works out your rate and profit across loaded and empty miles.")
                 }
+
+                LoadCheckSection(candidate: candidate, editing: load)
 
                 Section("Details") {
                     TextField("Reference or customer", text: $reference)
