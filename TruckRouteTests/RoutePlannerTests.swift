@@ -1,4 +1,5 @@
 import CoreLocation
+import SwiftData
 import XCTest
 @testable import TruckRoute
 
@@ -31,5 +32,39 @@ final class RoutePlannerTests: XCTestCase {
             planner.plannedSignature,
             RoutePlanner.signature(loads: [load], homeBase: yard)
         )
+    }
+}
+
+@MainActor
+final class RoutePlannerSignatureTests: XCTestCase {
+    /// Saving turns a new model's temporary ID into a permanent one. The
+    /// fingerprint must not notice, or the first plan after adding a load
+    /// says the loads changed while nothing did.
+    func testSavingNewLoadsDoesNotChangeTheSignature() throws {
+        let container = try ModelContainer(
+            for: Load.self, Place.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let yard = Place(name: "Yard", address: "1 Dock Rd", isHomeBase: true)
+        let dock = Place(name: "Dock", address: "2 Pier St")
+        let load = Load(reference: "A1", pickup: yard, dropoff: dock, rate: 1200)
+        context.insert(yard)
+        context.insert(dock)
+        context.insert(load)
+
+        let beforeSave = RoutePlanner.signature(loads: [load], homeBase: yard)
+        try context.save()
+        let afterSave = RoutePlanner.signature(loads: [load], homeBase: yard)
+
+        XCTAssertEqual(beforeSave, afterSave)
+    }
+
+    func testEditingALoadStillChangesTheSignature() {
+        let yard = Place(name: "Yard", address: "1 Dock Rd", isHomeBase: true)
+        let load = Load(reference: "A1", pickup: yard, dropoff: yard, rate: 1200)
+        let before = RoutePlanner.signature(loads: [load], homeBase: yard)
+        load.rate = 1300
+        XCTAssertNotEqual(before, RoutePlanner.signature(loads: [load], homeBase: yard))
     }
 }

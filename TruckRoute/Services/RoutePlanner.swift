@@ -187,13 +187,20 @@ final class RoutePlanner {
     /// depend on the order the query happened to return. It's only ever
     /// compared with another value from the same process, which is all
     /// `Hasher` guarantees.
+    ///
+    /// Models are identified by object, not `persistentModelID`: a load that
+    /// hasn't been saved yet carries a temporary ID that changes when SwiftData
+    /// autosaves, which it often does mid-plan. Hashing that ID made the very
+    /// first plan after adding a load report itself stale. One model context
+    /// hands back the same instance for a given row, so object identity is
+    /// stable for as long as the comparison needs it.
     static func signature(loads: [Load], homeBase: Place) -> Int {
         var perLoad: [Int] = []
         for load in loads {
             var hasher = Hasher()
-            hasher.combine(load.persistentModelID)
-            hasher.combine(load.pickup?.persistentModelID)
-            hasher.combine(load.dropoff?.persistentModelID)
+            hasher.combine(ObjectIdentifier(load))
+            hasher.combine(load.pickup.map(ObjectIdentifier.init))
+            hasher.combine(load.dropoff.map(ObjectIdentifier.init))
             hasher.combine(load.pickup?.address)
             hasher.combine(load.dropoff?.address)
             hasher.combine(load.pickupDate)
@@ -208,7 +215,7 @@ final class RoutePlanner {
         }
 
         var hasher = Hasher()
-        hasher.combine(homeBase.persistentModelID)
+        hasher.combine(ObjectIdentifier(homeBase))
         hasher.combine(homeBase.address)
         for value in perLoad.sorted() {
             hasher.combine(value)
