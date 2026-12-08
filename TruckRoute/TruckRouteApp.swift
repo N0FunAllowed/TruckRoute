@@ -52,6 +52,8 @@ struct ContentView: View {
                 .tabItem { Label("Loads", systemImage: "shippingbox") }
             RouteView()
                 .tabItem { Label("Route", systemImage: "map") }
+            HistoryView()
+                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
             PlaceListView()
                 .tabItem { Label("Addresses", systemImage: "book.closed") }
             SettingsView()

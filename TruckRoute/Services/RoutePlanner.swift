@@ -166,6 +166,7 @@ final class RoutePlanner {
                     deadline: entry.load.deliveryWindowEnd ?? entry.load.deliveryDate,
                     serviceDurationMinutes: entry.load.serviceDurationMinutes
                 ))
+                stops[stops.count - 1].loadID = entry.load.loadID
                 current = entry.dropoff
             }
         }
@@ -382,6 +383,8 @@ struct PlanLoad {
     var serviceDurationMinutes: Int
     var rate: Double?
     var extraCost: Double?
+    /// The saved load this came from, if any. Nil for a load still in the form.
+    var loadID: ObjectIdentifier?
 
     init(
         displayName: String,
@@ -423,5 +426,6 @@ struct PlanLoad {
             rate: load.rate,
             extraCost: load.extraCost
         )
+        loadID = ObjectIdentifier(load)
     }
 }

@@ -33,6 +33,13 @@ final class Load {
     /// same migration reason as `serviceDurationMinutes`: master already
     /// ships a `Load` without this field.
     var isDelivered: Bool = false
+    /// The miles driven for this load the last time a route was planned: the
+    /// empty run to the pickup plus the loaded run, in metres. Kept on the
+    /// load so History can show rate per mile and profit after the week's
+    /// route is long gone. Nil until a route has measured it.
+    var routeDistance: Double? = nil
+    /// Of `routeDistance`, the loaded part, in metres.
+    var routeLoadedDistance: Double? = nil
 
     static let defaultServiceDurationMinutes = 30
 
@@ -71,5 +78,19 @@ final class Load {
         let from = pickup?.displayName ?? "?"
         let to = dropoff?.displayName ?? "?"
         return "\(from) → \(to)"
+    }
+}
+
+extension Load {
+    /// Copies each load's measured miles from a freshly planned route, so they
+    /// outlive the route. A load whose legs weren't all measured keeps what it
+    /// had rather than being wiped.
+    static func recordMiles(from route: PlannedRoute, onto loads: [Load]) {
+        let byID = Dictionary(uniqueKeysWithValues: loads.map { (ObjectIdentifier($0), $0) })
+        for stop in route.stops where stop.kind == .dropoff {
+            guard let id = stop.loadID, let load = byID[id], let all = stop.allMiles else { continue }
+            load.routeDistance = all
+            load.routeLoadedDistance = stop.distance
+        }
     }
 }

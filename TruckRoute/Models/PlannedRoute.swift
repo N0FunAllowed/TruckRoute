@@ -25,6 +25,9 @@ struct RouteStop: Identifiable {
     let address: String
     let coordinate: CLLocationCoordinate2D
     let loadReference: String?
+    /// Which load this stop belongs to, for writing measured miles back onto
+    /// it. Only meaningful while those loads are in memory; never stored.
+    var loadID: ObjectIdentifier? = nil
     let day: Date?
     /// What the load this stop belongs to pays. Nil on the start.
     let loadRate: Double?

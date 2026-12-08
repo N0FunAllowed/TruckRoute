@@ -152,7 +152,15 @@ struct RouteView: View {
 
     private func planRoute() {
         guard let homeBase else { return }
-        Task { await planner.plan(loads: loads, from: homeBase) }
+        let planned = loads
+        Task {
+            await planner.plan(loads: planned, from: homeBase)
+            // Only from a plan that just succeeded: after a failure the route
+            // on screen is the previous one, and its miles may be stale.
+            if planner.errorMessage == nil, let route = planner.route {
+                Load.recordMiles(from: route, onto: planned)
+            }
+        }
     }
 }
 
