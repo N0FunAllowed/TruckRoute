@@ -6,6 +6,8 @@ struct RouteView: View {
     @Query(sort: \Load.pickupDate) private var allLoads: [Load]
     @Query private var places: [Place]
     @AppStorage(DistanceUnit.storageKey) private var unit = DistanceUnit.miles
+    /// Read so the route redraws when the currency is changed in Settings.
+    @AppStorage(Currency.storageKey) private var currencyCode = ""
     @State private var planner = RoutePlanner()
 
     private var homeBase: Place? {

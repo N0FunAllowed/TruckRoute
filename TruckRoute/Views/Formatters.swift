@@ -36,20 +36,25 @@ enum Format {
         return date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
     }
 
-    static func money(_ amount: Double) -> String {
-        amount.formatted(.currency(code: currencyCode).precision(.fractionLength(0)))
+    static func money(
+        _ amount: Double,
+        currency: String = Currency.current,
+        locale: Locale = .current
+    ) -> String {
+        amount.formatted(.currency(code: currency).precision(.fractionLength(0)).locale(locale))
     }
 
-    static func rate(_ amount: Double, per unit: DistanceUnit) -> String {
-        let money = amount.formatted(.currency(code: currencyCode).precision(.fractionLength(2)))
+    static func rate(
+        _ amount: Double,
+        per unit: DistanceUnit,
+        currency: String = Currency.current,
+        locale: Locale = .current
+    ) -> String {
+        let money = amount.formatted(.currency(code: currency).precision(.fractionLength(2)).locale(locale))
         return "\(money)/\(unit.abbreviation)"
     }
 
     static func percent(_ fraction: Double) -> String {
         fraction.formatted(.percent.precision(.fractionLength(0)))
-    }
-
-    private static var currencyCode: String {
-        Locale.current.currency?.identifier ?? "USD"
     }
 }

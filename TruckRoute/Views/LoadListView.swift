@@ -4,6 +4,8 @@ import SwiftData
 struct LoadListView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Load.pickupDate) private var loads: [Load]
+    /// Read so amounts redraw when the currency is changed in Settings.
+    @AppStorage(Currency.storageKey) private var currencyCode = ""
     @State private var editing: Load?
     @State private var isAdding = false
     @State private var showDelivered = false

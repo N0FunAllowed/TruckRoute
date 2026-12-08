@@ -4,6 +4,8 @@ import SwiftData
 struct SettingsView: View {
     @Query(sort: \Place.name) private var places: [Place]
     @AppStorage(DistanceUnit.storageKey) private var unit = DistanceUnit.miles
+    /// Empty until chosen, which means "follow the phone's region".
+    @AppStorage(Currency.storageKey) private var currencyCode = ""
 
     private var homeBase: Place? {
         places.first(where: \.isHomeBase)
@@ -23,6 +25,18 @@ struct SettingsView: View {
                     Text("Units")
                 } footer: {
                     Text("Rates are shown per \(unit.abbreviation) to match.")
+                }
+
+                Section {
+                    Picker("Currency", selection: currencySelection) {
+                        ForEach(Currency.choices, id: \.self) { code in
+                            Text(Currency.label(for: code)).tag(code)
+                        }
+                    }
+                } header: {
+                    Text("Money")
+                } footer: {
+                    Text("Changes the symbol only — amounts aren't converted.")
                 }
 
                 Section {
@@ -61,6 +75,14 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
         }
+    }
+
+    /// Shows the region's currency as selected until one is actually chosen.
+    private var currencySelection: Binding<String> {
+        Binding(
+            get: { currencyCode.isEmpty ? Currency.regionDefault : currencyCode },
+            set: { currencyCode = $0 }
+        )
     }
 
     private func setHomeBase(_ place: Place) {
