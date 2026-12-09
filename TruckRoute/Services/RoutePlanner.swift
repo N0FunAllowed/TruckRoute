@@ -222,7 +222,9 @@ final class RoutePlanner {
     /// first plan after adding a load report itself stale. One model context
     /// hands back the same instance for a given row, so object identity is
     /// stable for as long as the comparison needs it.
-    static func signature(loads: [Load], homeBase: Place) -> Int {
+    /// `rules` is part of it because turning driving-hour limits on or off
+    /// changes every arrival time, so a route planned the other way is stale.
+    static func signature(loads: [Load], homeBase: Place, rules: DrivingRules? = DrivingRules.current()) -> Int {
         var perLoad: [Int] = []
         for load in loads {
             var hasher = Hasher()
@@ -246,6 +248,7 @@ final class RoutePlanner {
         var hasher = Hasher()
         hasher.combine(ObjectIdentifier(homeBase))
         hasher.combine(homeBase.address)
+        hasher.combine(rules != nil)
         for value in perLoad.sorted() {
             hasher.combine(value)
         }
@@ -274,7 +277,7 @@ final class RoutePlanner {
         }
 
         working.assignLoadMiles()
-        working.stops = RouteScheduler.schedule(working.stops)
+        working.stops = RouteScheduler.schedule(working.stops, rules: DrivingRules.current())
         if publishing { route = working }
     }
 

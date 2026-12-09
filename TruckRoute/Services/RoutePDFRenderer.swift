@@ -92,7 +92,8 @@ enum RoutePDFRenderer {
 
                 if let distance = stop.distance, let travelTime = stop.travelTime {
                     draw(
-                        "Drive \(Format.distance(distance, in: unit)) · \(Format.duration(travelTime))",
+                        "Drive \(Format.distance(distance, in: unit)) · \(Format.duration(travelTime))"
+                            + (stop.requiredStopsNote.map { " (\($0))" } ?? ""),
                         font: bodyFont,
                         color: .darkGray,
                         context

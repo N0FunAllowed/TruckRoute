@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(Currency.storageKey) private var currencyCode = ""
     @AppStorage(OperatingCosts.storageKey) private var costPerMeter = 0.0
     @AppStorage(NavigationApp.storageKey) private var navigationApp = NavigationApp.appleMaps
+    @AppStorage(DrivingRules.storageKey) private var followsDrivingRules = true
     /// What's in the cost field, kept apart from the stored value so typing
     /// "2." doesn't get reformatted out from under the cursor.
     @State private var costText = ""
@@ -60,6 +61,16 @@ struct SettingsView: View {
                     Text("Directions")
                 } footer: {
                     Text("Both give car directions and don't know about low bridges, weight limits or truck-restricted roads. The route's miles and drive times are car estimates too.")
+                }
+
+                Section {
+                    Toggle("Driving-hour limits", isOn: $followsDrivingRules)
+                } header: {
+                    Text("Schedule")
+                } footer: {
+                    Text(followsDrivingRules
+                         ? "Arrival times include the US limits: 11 hours of driving and a 14-hour day per shift, a 30-minute break after 8 hours of driving, and 10 hours off between shifts. The weekly 60/70-hour limit isn't tracked."
+                         : "Arrival times assume the truck can keep driving. Turn this on unless you're exempt from hours-of-service rules.")
                 }
 
                 Section {

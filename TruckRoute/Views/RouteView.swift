@@ -9,6 +9,8 @@ struct RouteView: View {
     /// Read so the route redraws when the currency is changed in Settings.
     @AppStorage(Currency.storageKey) private var currencyCode = ""
     @AppStorage(OperatingCosts.storageKey) private var costPerMeter = 0.0
+    /// Read so the stale warning appears when driving-hour limits are toggled.
+    @AppStorage(DrivingRules.storageKey) private var followsDrivingRules = true
 
     private var costs: OperatingCosts { OperatingCosts(perMeter: costPerMeter) }
     @State private var planner = RoutePlanner()
@@ -225,6 +227,11 @@ private struct RouteStopRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(stop.isDeadheadLeg ? Color.orange : Color.secondary)
+                if let note = stop.requiredStopsNote {
+                    Label("Driving limits: \(note)", systemImage: "bed.double")
+                        .font(.caption)
+                        .foregroundStyle(.purple)
+                }
             } else if index > 0 {
                 Text("No driving route found")
                     .font(.caption)

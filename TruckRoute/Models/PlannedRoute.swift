@@ -90,6 +90,19 @@ struct RouteStop: Identifiable {
     /// was never measured, so there's no honest arrival time to give. Distinct
     /// from the yard start, which simply has no schedule to report.
     var hasUnknownSchedule: Bool = false
+    /// Required stops taken on the drive to this stop: 30-minute breaks and
+    /// 10-hour rests. Zero when driving-hour limits are off.
+    var breaksBefore: Int = 0
+    var restsBefore: Int = 0
+
+    /// "incl. 10-hr rest" and the like, for the leg line. Nil when the drive
+    /// needed no required stops.
+    var requiredStopsNote: String? {
+        var parts: [String] = []
+        if restsBefore > 0 { parts.append(restsBefore == 1 ? "10-hr rest" : "\(restsBefore) × 10-hr rest") }
+        if breaksBefore > 0 { parts.append(breaksBefore == 1 ? "30-min break" : "\(breaksBefore) × 30-min break") }
+        return parts.isEmpty ? nil : "incl. " + parts.joined(separator: " + ")
+    }
 
     /// Every leg driven to earn this load: the empty run to its pickup plus
     /// the loaded run to its drop-off. Set on drop-off stops once legs are

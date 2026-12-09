@@ -22,10 +22,12 @@ enum RouteScheduler {
     /// stop that actually has a day does.
     static func schedule(
         _ stops: [RouteStop],
+        rules: DrivingRules? = nil,
         calendar: Calendar = .current
     ) -> [RouteStop] {
         var result = stops
         var clock: Date?
+        var shift = Shift()
         /// The operating day the clock is currently working through. Tracked
         /// separately from the clock itself on purpose: a day's work can run
         /// past midnight, and deriving the operating day from the clock's own
@@ -52,7 +54,19 @@ enum RouteScheduler {
                 // stop before the truck could possibly get there and hide it
                 // being late.
                 let start = dayStart(for: stopDay, calendar: calendar)
-                clock = max(start, clock ?? start)
+                if let rules, let previous = clock, previous < start {
+                    // A new day is a new shift, and a new shift needs ten
+                    // hours off first: a day that ended at 11pm can't start
+                    // again at 8am.
+                    clock = max(start, previous.addingTimeInterval(rules.restLength))
+                    shift = Shift(start: clock)
+                } else {
+                    let resumingFromUnknown = clock == nil
+                    clock = max(start, clock ?? start)
+                    // Nothing is known about the shift before an unmeasured
+                    // leg, so the day starts one fresh.
+                    if resumingFromUnknown || shift.start == nil { shift = Shift(start: clock) }
+                }
                 // An earlier unmeasured leg left the clock nil, so this day
                 // is anchored to its own start and the unknown stops
                 // mattering from here. That assumes the unknown day finished
@@ -66,7 +80,15 @@ enum RouteScheduler {
             // first stop of any day look like it arrived with no travel at all.
             if index > 0 {
                 if let travelTime = stop.travelTime {
-                    clock = clock?.addingTimeInterval(travelTime)
+                    if let rules, let current = clock {
+                        if shift.start == nil { shift = Shift(start: current) }
+                        let leg = drive(travelTime, from: current, shift: &shift, rules: rules)
+                        clock = leg.arrival
+                        stop.breaksBefore = leg.breaks
+                        stop.restsBefore = leg.rests
+                    } else {
+                        clock = clock?.addingTimeInterval(travelTime)
+                    }
                 } else {
                     scheduleIsUnknown = true
                 }
@@ -85,6 +107,11 @@ enum RouteScheduler {
 
             // Arriving before the window opens just means waiting for it.
             if let windowStart = stop.windowStart, let arrival = clock, arrival < windowStart {
+                // A wait long enough to count as a full rest is one: the
+                // driver comes back to a fresh shift when the window opens.
+                if let rules, windowStart.timeIntervalSince(arrival) >= rules.restLength {
+                    shift = Shift(start: windowStart)
+                }
                 clock = windowStart
             }
 
@@ -105,6 +132,60 @@ enum RouteScheduler {
         }
 
         return result
+    }
+
+    /// Where the driver stands in the current shift.
+    struct Shift {
+        var start: Date?
+        var driven: TimeInterval = 0
+        var drivenSinceBreak: TimeInterval = 0
+    }
+
+    /// Drives one leg under the rules, stopping for a break or a full rest
+    /// whenever a limit is reached, and returns when the truck gets there.
+    static func drive(
+        _ duration: TimeInterval,
+        from departure: Date,
+        shift: inout Shift,
+        rules: DrivingRules
+    ) -> (arrival: Date, breaks: Int, rests: Int) {
+        var clock = departure
+        var remaining = duration
+        var breaks = 0
+        var rests = 0
+        let start = shift.start ?? departure
+        shift.start = start
+
+        // Each pass either finishes the leg or takes a break or rest, so the
+        // count of passes is bounded by the leg's length; the cap is only a
+        // guard against a rule set that could never let the truck move.
+        for _ in 0..<1_000 where remaining > 0 {
+            let windowLeft = (shift.start ?? clock).addingTimeInterval(rules.dutyWindow).timeIntervalSince(clock)
+            let allowed = max(0, min(
+                rules.maxDriving - shift.driven,
+                windowLeft,
+                rules.drivingBeforeBreak - shift.drivenSinceBreak
+            ))
+            let stint = min(allowed, remaining)
+            clock = clock.addingTimeInterval(stint)
+            shift.driven += stint
+            shift.drivenSinceBreak += stint
+            remaining -= stint
+            guard remaining > 0 else { break }
+
+            let shiftHasRoom = shift.driven < rules.maxDriving
+                && (shift.start ?? clock).addingTimeInterval(rules.dutyWindow).timeIntervalSince(clock) > rules.breakLength
+            if shift.drivenSinceBreak >= rules.drivingBeforeBreak && shiftHasRoom {
+                clock = clock.addingTimeInterval(rules.breakLength)
+                shift.drivenSinceBreak = 0
+                breaks += 1
+            } else {
+                clock = clock.addingTimeInterval(rules.restLength)
+                shift = Shift(start: clock)
+                rests += 1
+            }
+        }
+        return (clock, breaks, rests)
     }
 
     private static func dayStart(for day: Date, calendar: Calendar) -> Date {
