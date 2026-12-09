@@ -1,5 +1,6 @@
 import Foundation
 import CoreLocation
+import MapKit
 
 enum GeocodingError: LocalizedError {
     case notFound(String)
@@ -25,13 +26,7 @@ actor GeocodingService {
         let key = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if let cached = cache[key] { return cached }
 
-        if let lastRequest {
-            let elapsed = Date.now.timeIntervalSince(lastRequest)
-            if elapsed < 1 {
-                try await Task.sleep(for: .seconds(1 - elapsed))
-            }
-        }
-        lastRequest = .now
+        try await waitForTurn()
 
         let placemarks = try await geocoder.geocodeAddressString(address)
         guard let coordinate = placemarks.first?.location?.coordinate else {
@@ -39,5 +34,50 @@ actor GeocodingService {
         }
         cache[key] = coordinate
         return coordinate
+    }
+
+    /// A street address for a spot on the map, such as a dropped pin. Nil when
+    /// there's nothing there with an address, like the middle of a field.
+    func address(for coordinate: CLLocationCoordinate2D) async throws -> String? {
+        try await waitForTurn()
+        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        // CLGeocoder is on its way out from iOS 26, and in testing its reverse
+        // lookups never came back there. MapKit's replacement does.
+        // Only compiled with the iOS 26 SDK (Swift 6.2+); CI's older Xcode
+        // doesn't have it and falls back to CLGeocoder below.
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            guard let request = MKReverseGeocodingRequest(location: location) else { return nil }
+            let item = try await request.mapItems.first
+            return item?.addressRepresentations?.fullAddress(includingRegion: false, singleLine: true)
+        }
+        #endif
+        let placemarks = try await geocoder.reverseGeocodeLocation(location)
+        return placemarks.first.flatMap(Self.addressLine)
+    }
+
+    /// "1200 Industrial Pkwy, Joliet, IL 60431", from whatever parts are known.
+    static func addressLine(_ placemark: CLPlacemark) -> String? {
+        let street = [placemark.subThoroughfare, placemark.thoroughfare]
+            .compactMap { $0 }
+            .joined(separator: " ")
+        let region = [placemark.administrativeArea, placemark.postalCode]
+            .compactMap { $0 }
+            .joined(separator: " ")
+        let parts = [street, placemark.locality ?? "", region].filter { !$0.isEmpty }
+        // A town alone isn't an address worth saving; the pin is better.
+        guard !street.isEmpty || parts.count > 1 else { return nil }
+        return parts.joined(separator: ", ")
+    }
+
+    /// Spaces requests at least a second apart, however they're mixed.
+    private func waitForTurn() async throws {
+        if let lastRequest {
+            let elapsed = Date.now.timeIntervalSince(lastRequest)
+            if elapsed < 1 {
+                try await Task.sleep(for: .seconds(1 - elapsed))
+            }
+        }
+        lastRequest = .now
     }
 }

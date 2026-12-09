@@ -46,18 +46,48 @@ struct StoreUnavailableView: View {
 }
 
 struct ContentView: View {
+    enum Tab: Hashable { case loads, route, history, addresses, settings }
+
+    @State private var tab: Tab = .loads
+    @State private var incoming: IncomingPlace?
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             LoadListView()
                 .tabItem { Label("Loads", systemImage: "shippingbox") }
+                .tag(Tab.loads)
             RouteView()
                 .tabItem { Label("Route", systemImage: "map") }
+                .tag(Tab.route)
             HistoryView()
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+                .tag(Tab.history)
             PlaceListView()
                 .tabItem { Label("Addresses", systemImage: "book.closed") }
+                .tag(Tab.addresses)
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gear") }
+                .tag(Tab.settings)
+        }
+        // The share extension opens the app with the place in the link.
+        .onOpenURL { url in
+            guard let shared = SharedPlace(openURL: url) else { return }
+            receive(shared)
+        }
+        .sheet(item: $incoming) { item in
+            PlaceFormView(place: nil, shared: item.place)
         }
     }
+
+    private func receive(_ shared: SharedPlace) {
+        guard incoming?.place != shared else { return }
+        tab = .addresses
+        incoming = IncomingPlace(place: shared)
+    }
+}
+
+/// A shared place waiting to be turned into an address.
+struct IncomingPlace: Identifiable {
+    let id = UUID()
+    let place: SharedPlace
 }
