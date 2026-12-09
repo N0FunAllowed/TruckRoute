@@ -43,11 +43,15 @@ actor GeocodingService {
         let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         // CLGeocoder is on its way out from iOS 26, and in testing its reverse
         // lookups never came back there. MapKit's replacement does.
+        // Only compiled with the iOS 26 SDK (Swift 6.2+); CI's older Xcode
+        // doesn't have it and falls back to CLGeocoder below.
+        #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             guard let request = MKReverseGeocodingRequest(location: location) else { return nil }
             let item = try await request.mapItems.first
             return item?.addressRepresentations?.fullAddress(includingRegion: false, singleLine: true)
         }
+        #endif
         let placemarks = try await geocoder.reverseGeocodeLocation(location)
         return placemarks.first.flatMap(Self.addressLine)
     }

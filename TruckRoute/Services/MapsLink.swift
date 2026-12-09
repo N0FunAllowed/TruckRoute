@@ -229,9 +229,7 @@ private final class RedirectRecorder: NSObject, URLSessionTaskDelegate, @uncheck
     private var recorded: [URL] = []
 
     var urls: [URL] {
-        lock.lock()
-        defer { lock.unlock() }
-        return recorded
+        lock.withLock { recorded }
     }
 
     func urlSession(
@@ -241,9 +239,7 @@ private final class RedirectRecorder: NSObject, URLSessionTaskDelegate, @uncheck
         newRequest request: URLRequest
     ) async -> URLRequest? {
         if let url = request.url {
-            lock.lock()
-            recorded.append(url)
-            lock.unlock()
+            lock.withLock { recorded.append(url) }
         }
         return request
     }
