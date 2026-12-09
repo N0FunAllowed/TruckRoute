@@ -1,8 +1,13 @@
 import SwiftUI
 import SwiftData
 
-/// "Is this load worth it?" on the load form: plans the load's pickup day with
-/// and without it and shows what it changes, before anything is saved.
+/// "Is this load worth it?" on the load form: plans the outstanding week with
+/// and without the load and shows what it changes, before anything is saved.
+///
+/// The whole week, not just the load's day: each day starts wherever the
+/// previous one left the truck, so a load can change the empty run into the
+/// next morning as much as its own day. Planning the week from the yard is
+/// what the Route tab does too, so the two agree.
 struct LoadCheckSection: View {
     /// The load as it stands in the form. Nil until it has both ends.
     let candidate: PlanLoad?
@@ -32,7 +37,7 @@ struct LoadCheckSection: View {
                 Task { await check() }
             } label: {
                 HStack {
-                    Label("Check against that day", systemImage: "scalemass")
+                    Label("Check against my week", systemImage: "scalemass")
                     if isChecking {
                         Spacer()
                         ProgressView()
@@ -57,7 +62,7 @@ struct LoadCheckSection: View {
     private var footer: String {
         if homeBase == nil { return "Set a home base in Settings to check loads." }
         if candidate == nil { return "Pick a pickup and drop-off first." }
-        return "Plans the pickup day from your home base with and without this load, alongside the other loads picked up that day."
+        return "Plans your outstanding week with and without this load, the way the Route tab does, and shows the difference. The first check can take a little while; drives already measured are reused."
     }
 
     @ViewBuilder
@@ -112,10 +117,8 @@ struct LoadCheckSection: View {
         errorMessage = nil
         defer { isChecking = false }
 
-        let day = Calendar.current.startOfDay(for: candidate.pickupDate)
         let others = allLoads
             .filter { !$0.isDelivered && $0 !== editing }
-            .filter { Calendar.current.startOfDay(for: $0.pickupDate) == day }
             .map(PlanLoad.init)
 
         do {

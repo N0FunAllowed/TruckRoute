@@ -292,7 +292,9 @@ final class RoutePlanner {
         let polyline: MKPolyline
     }
 
-    @ObservationIgnored private var legCache: [String: MeasuredLeg] = [:]
+    /// Shared by every planner in the app, so the load form's check reuses
+    /// the drives the Route tab already measured instead of asking again.
+    private static var legCache: [String: MeasuredLeg] = [:]
 
     private static func legKey(_ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D) -> String {
         // About a metre of precision: the same place geocodes to the same spot.
@@ -316,7 +318,7 @@ final class RoutePlanner {
         to destination: CLLocationCoordinate2D
     ) async -> MeasuredLeg? {
         let key = Self.legKey(source, destination)
-        if let known = legCache[key] { return known }
+        if let known = Self.legCache[key] { return known }
 
         // Two attempts: one paced normally, and if that was refused anyway, one
         // after a longer wait. Backing off further would cost more than the leg
@@ -335,7 +337,7 @@ final class RoutePlanner {
                     distance: route.distance,
                     polyline: route.polyline
                 )
-                legCache[key] = leg
+                Self.legCache[key] = leg
                 return leg
             }
         }

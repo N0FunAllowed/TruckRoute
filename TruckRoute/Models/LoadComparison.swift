@@ -1,10 +1,10 @@
 import Foundation
 
-/// The same day planned twice, without a load and with it: what taking the
+/// The same week planned twice, without a load and with it: what taking the
 /// load actually changes.
 ///
-/// A load's own rate per mile can look fine and still make the day worse, if
-/// getting to it means a long empty run or a detour. Comparing whole days
+/// A load's own rate per mile can look fine and still make the week worse, if
+/// getting to it means a long empty run or a detour. Comparing whole weeks
 /// catches that, because the empty miles land wherever they really fall.
 struct LoadComparison {
     let without: PlannedRoute
@@ -15,12 +15,12 @@ struct LoadComparison {
     var addedDriveTime: TimeInterval { with.totalTravelTime - without.totalTravelTime }
     var addedPay: Double { (with.totalRate ?? 0) - (without.totalRate ?? 0) }
 
-    /// Pay less costs, with an empty day counting as zero.
+    /// Pay less costs, with an empty week counting as zero.
     private static func kept(_ route: PlannedRoute, _ costs: OperatingCosts) -> Double {
         (route.totalRate ?? 0) - route.totalCosts(costs)
     }
 
-    /// What the load adds to what you keep that day, after the extra miles it
+    /// What the load adds to what you keep that week, after the extra miles it
     /// causes and its own extras. Nil when there are no costs to go on, since
     /// then all there is to say is the pay.
     func addedProfit(_ costs: OperatingCosts) -> Double? {
@@ -29,7 +29,7 @@ struct LoadComparison {
     }
 
     /// What the extra pay earns over the extra miles: the load's real rate
-    /// once its effect on the rest of the day is counted. Nil when it adds
+    /// once its effect on the rest of the week is counted. Nil when it adds
     /// less than one mile (or km), where the division would produce a
     /// meaningless huge number; the profit line says it better then.
     func addedRate(per unit: DistanceUnit) -> Double? {
