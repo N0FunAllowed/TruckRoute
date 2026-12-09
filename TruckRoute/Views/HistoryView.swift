@@ -19,6 +19,8 @@ struct HistoryView: View {
 
     private var costs: OperatingCosts { OperatingCosts(perMeter: costPerMeter) }
 
+    private var awaitingPayment: [Load] { delivered.filter { !$0.isPaid } }
+
     private var groups: [HistoryTotals] {
         let entries = delivered.map(HistoryEntry.init)
         return grouping == .week ? History.byWeek(entries) : History.byCustomer(entries)
@@ -46,8 +48,26 @@ struct HistoryView: View {
                             Text("Miles are each load's own, the empty run to its pickup included; the run home at the end of a week isn't in these.")
                         }
 
-                        ForEach(groups) { group in
-                            HistoryRow(totals: group, unit: unit, costs: costs)
+                        if !awaitingPayment.isEmpty {
+                            Section {
+                                ForEach(awaitingPayment) { load in
+                                    UnpaidRow(load: load)
+                                        .swipeActions(edge: .leading) {
+                                            Button("Mark paid") { load.isPaid = true }
+                                                .tint(.green)
+                                        }
+                                }
+                            } header: {
+                                Text("Waiting on payment · \(Format.money(awaitingPayment.compactMap(\.rate).reduce(0, +)))")
+                            } footer: {
+                                Text("Swipe right on a load when the money comes in.")
+                            }
+                        }
+
+                        Section {
+                            ForEach(groups) { group in
+                                HistoryRow(totals: group, unit: unit, costs: costs)
+                            }
                         }
                     }
                 }
@@ -82,6 +102,10 @@ private struct HistoryRow: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(profit >= 0 ? Color.green : Color.red)
             }
+            if totals.unpaid > 0 {
+                Text("\(Format.money(totals.unpaid)) not paid yet")
+                    .foregroundStyle(.orange)
+            }
             if totals.unmeasuredCount > 0 {
                 Text("\(totals.unmeasuredCount) delivered before miles were kept, so not in the rate or profit.")
                     .foregroundStyle(.orange)
@@ -89,5 +113,25 @@ private struct HistoryRow: View {
         }
         .font(.subheadline)
         .padding(.vertical, 2)
+    }
+}
+
+private struct UnpaidRow: View {
+    let load: Load
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(load.displayName)
+                    .font(.subheadline.weight(.semibold))
+                Text(load.pickupDate.formatted(date: .abbreviated, time: .omitted))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(load.rate.map { Format.money($0) } ?? "No rate")
+                .font(.subheadline)
+                .foregroundStyle(.orange)
+        }
     }
 }

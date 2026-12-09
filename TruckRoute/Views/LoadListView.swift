@@ -95,6 +95,12 @@ struct LoadListView: View {
                                 load.isDelivered.toggle()
                             }
                             .tint(load.isDelivered ? .orange : .green)
+                            if load.isDelivered {
+                                Button(load.isPaid ? "Mark unpaid" : "Mark paid") {
+                                    load.isPaid.toggle()
+                                }
+                                .tint(load.isPaid ? .gray : .blue)
+                            }
                         }
                         .swipeActions(edge: .trailing) {
                             Button("Delete", role: .destructive) {
@@ -134,6 +140,8 @@ private struct LoadRow: View {
                     Label("Delivered", systemImage: "checkmark.circle.fill")
                         .labelStyle(.iconOnly)
                         .foregroundStyle(.green)
+                    Text(load.isPaid ? "Paid" : "Unpaid")
+                        .foregroundStyle(load.isPaid ? Color.secondary : Color.orange)
                 }
             }
             .font(.caption)

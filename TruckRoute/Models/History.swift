@@ -10,6 +10,7 @@ struct HistoryEntry {
     /// Metres, the empty run to the pickup included. Nil if never measured.
     var distance: Double?
     var loadedDistance: Double?
+    var isPaid: Bool
 
     init(
         customer: String,
@@ -17,7 +18,8 @@ struct HistoryEntry {
         rate: Double? = nil,
         extraCost: Double? = nil,
         distance: Double? = nil,
-        loadedDistance: Double? = nil
+        loadedDistance: Double? = nil,
+        isPaid: Bool = false
     ) {
         self.customer = customer
         self.pickupDate = pickupDate
@@ -25,6 +27,7 @@ struct HistoryEntry {
         self.extraCost = extraCost
         self.distance = distance
         self.loadedDistance = loadedDistance
+        self.isPaid = isPaid
     }
 
     init(_ load: Load) {
@@ -34,7 +37,8 @@ struct HistoryEntry {
             rate: load.rate,
             extraCost: load.extraCost,
             distance: load.routeDistance,
-            loadedDistance: load.routeLoadedDistance
+            loadedDistance: load.routeLoadedDistance,
+            isPaid: load.isPaid
         )
     }
 }
@@ -53,6 +57,8 @@ struct HistoryTotals: Identifiable {
 
     var loadCount: Int { entries.count }
     var pay: Double { entries.compactMap(\.rate).reduce(0, +) }
+    /// Pay for loads delivered but not yet paid.
+    var unpaid: Double { entries.filter { !$0.isPaid }.compactMap(\.rate).reduce(0, +) }
 
     private var measured: [HistoryEntry] { entries.filter { $0.distance != nil } }
     var unmeasuredCount: Int { entries.count - measured.count }

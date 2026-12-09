@@ -40,6 +40,10 @@ final class Load {
     var routeDistance: Double? = nil
     /// Of `routeDistance`, the loaded part, in metres.
     var routeLoadedDistance: Double? = nil
+    /// Whether the money for a delivered load has come in. Separate from
+    /// delivery because brokers often pay weeks later, and knowing who still
+    /// owes what is half the bookkeeping.
+    var isPaid: Bool = false
 
     static let defaultServiceDurationMinutes = 30
 

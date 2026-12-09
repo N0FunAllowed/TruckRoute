@@ -96,4 +96,16 @@ final class HistoryTests: XCTestCase {
         ])
         XCTAssertEqual(try XCTUnwrap(week.rate(per: .miles)), 2.0, accuracy: 0.001)
     }
+
+    func testUnpaidAddsUpOnlyLoadsNotYetPaid() {
+        var paid = entry("A", on: 7, rate: 1_000, miles: 100)
+        paid.isPaid = true
+        let week = HistoryTotals(id: "w", title: "w", entries: [
+            paid,
+            entry("B", on: 8, rate: 600, miles: 100),
+            entry("C", on: 9, rate: 250, miles: 100),
+        ])
+        XCTAssertEqual(week.unpaid, 850, accuracy: 0.01)
+        XCTAssertEqual(week.pay, 1_850, accuracy: 0.01)
+    }
 }
