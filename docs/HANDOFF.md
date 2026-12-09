@@ -145,3 +145,12 @@ Built from the comparison with similar apps (trucker load-profit and route tools
 - **Worth-it check** now plans the whole outstanding week. The leg cache is static, so it reuses the Route tab's drives.
 - **Paid tracking**: `Load.isPaid`. History has a "Waiting on payment" list and shows what each week and customer still owes.
 - **Fuel calculator** in Settings fills in the cost per mile (`OperatingCosts.perUnit(fuelPrice:economy:otherPerUnit:unit:)`).
+
+## Update, 2026-12-09: PR #9 merged; build 8
+
+- **PR #9 was squash-merged into `master`** at the owner's request (`882ec7c`), closing #5. The required check is named `Build TruckRoute`; the CI job had been renamed and had to be named that again before the merge was allowed. Keep that job name.
+- **Share to TruckRoute** (`TruckRouteShare/`, `Shared/SharedPlace.swift`): a share extension, the second target. It reads what Apple Maps, Google Maps or Safari hand it and opens the app with `truckroute://add-place?place=<base64 JSON>`. It opens the app through the responder chain and the Objective-C runtime, because `UIApplication.open` isn't allowed in extensions. If iOS ever stops allowing that, the extension says so. There is **no App Group**: automatic signing with the API key can't register one. Adding a fallback that stores the share until the app opens would need the group created in the developer portal first.
+- **Reading links** (`MapsLink.swift`): Apple `ll`/`coordinate`/`address`/`name`, Google `!3d!4d` (the place) before `@lat,lng` (the map centre), `q=`/`query=`, Google's consent-page `continue=`, and share text (name on line 1, address after). Short links (`maps.app.goo.gl`, `goo.gl/maps`, `maps.apple/p`) are followed through their redirects. Tested in `MapsLinkTests`.
+- **Find on the map** (`MapPlacePicker.swift`): search, tap a business, or drag the pin. The pin's screen point is converted with `MapReader` because the camera centre isn't under the pin. The card is an overlay, not a safe-area inset: an inset made the card's height changes move the camera and loop the lookup.
+- **Reverse lookups** use `MKReverseGeocodingRequest` on iOS 26+. `CLGeocoder.reverseGeocodeLocation` never returned in the iOS 27 simulator.
+- Verified in the simulator: map search, picking a business, dropped pins, and Safari → Share → TruckRoute filling in the form. Not tried: sharing from the Apple Maps and Google Maps apps themselves (the simulator's Maps wanted an ads agreement first; Google Maps isn't installed).
