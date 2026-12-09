@@ -30,7 +30,13 @@ struct RouteView: View {
     /// mid-week would be worse — but it stops presenting itself as current.
     private var isStale: Bool {
         guard let planned = planner.plannedSignature, let homeBase else { return false }
-        return planned != RoutePlanner.signature(loads: loads, homeBase: homeBase)
+        // The stored setting is passed in rather than read inside signature()
+        // so this view depends on it and redraws the moment it's toggled.
+        return planned != RoutePlanner.signature(
+            loads: loads,
+            homeBase: homeBase,
+            rules: followsDrivingRules ? .us : nil
+        )
     }
 
     var body: some View {
@@ -106,7 +112,7 @@ struct RouteView: View {
             if isStale {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Label("Loads have changed since this was planned", systemImage: "exclamationmark.arrow.circlepath")
+                        Label("Loads or settings have changed since this was planned", systemImage: "exclamationmark.arrow.circlepath")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.orange)
                         Text("The stops and times below are from the earlier plan.")

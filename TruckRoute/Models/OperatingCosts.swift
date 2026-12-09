@@ -31,3 +31,27 @@ struct OperatingCosts: Equatable {
 
     static let none = OperatingCosts(perMeter: 0)
 }
+
+extension OperatingCosts {
+    /// Works out a cost per mile (or km) from fuel and everything else.
+    ///
+    /// In miles, `economy` is miles per gallon and `fuelPrice` is per gallon.
+    /// In kilometres, `economy` is litres per 100 km and `fuelPrice` is per
+    /// litre: the way fuel is sold and quoted on each side. `otherPerUnit`
+    /// is the rest (maintenance, insurance, payments) per mile or km.
+    /// Nil when the economy is zero or negative, which can't be divided by.
+    static func perUnit(
+        fuelPrice: Double,
+        economy: Double,
+        otherPerUnit: Double,
+        unit: DistanceUnit
+    ) -> Double? {
+        guard economy > 0, fuelPrice >= 0, otherPerUnit >= 0 else { return nil }
+        let fuel: Double
+        switch unit {
+        case .miles: fuel = fuelPrice / economy
+        case .kilometers: fuel = fuelPrice * economy / 100
+        }
+        return fuel + otherPerUnit
+    }
+}

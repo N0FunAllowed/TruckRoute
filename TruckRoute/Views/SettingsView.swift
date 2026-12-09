@@ -12,6 +12,18 @@ struct SettingsView: View {
     /// What's in the cost field, kept apart from the stored value so typing
     /// "2." doesn't get reformatted out from under the cursor.
     @State private var costText = ""
+    // The calculator's inputs, kept so it's still filled in next time.
+    @AppStorage("fuelPriceText") private var fuelPriceText = ""
+    @AppStorage("fuelEconomyText") private var economyText = ""
+    @AppStorage("otherCostText") private var otherCostText = ""
+
+    private var calculatedCost: Double? {
+        guard let price = MoneyInput.parse(fuelPriceText),
+              let economy = MoneyInput.parse(economyText) else { return nil }
+        let other = otherCostText.trimmed.isEmpty ? 0 : MoneyInput.parse(otherCostText)
+        guard let other else { return nil }
+        return OperatingCosts.perUnit(fuelPrice: price, economy: economy, otherPerUnit: other, unit: unit)
+    }
 
     private var costError: String? {
         guard !costText.trimmed.isEmpty, MoneyInput.parse(costText) == nil else { return nil }
@@ -83,6 +95,28 @@ struct SettingsView: View {
                     if let costError {
                         Label(costError, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
+                    }
+                    DisclosureGroup("Work it out from fuel") {
+                        LabeledContent(unit == .miles ? "Fuel per gallon" : "Fuel per litre") {
+                            TextField("0.00", text: $fuelPriceText)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        LabeledContent(unit == .miles ? "Miles per gallon" : "Litres per 100 km") {
+                            TextField(unit == .miles ? "6.5" : "36", text: $economyText)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        LabeledContent("Other costs per \(unit.abbreviation)") {
+                            TextField("0.00", text: $otherCostText)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        if let calculatedCost {
+                            Button("Use \(Format.rate(calculatedCost, per: unit))") {
+                                costText = MoneyInput.text(for: (calculatedCost * 100).rounded() / 100)
+                            }
+                        }
                     }
                 } header: {
                     Text("Costs")

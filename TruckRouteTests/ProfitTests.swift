@@ -98,4 +98,20 @@ final class ProfitTests: XCTestCase {
     func testNoPayMeansNoProfitEvenWithCosts() {
         XCTAssertNil(route(rate: nil).profit(costs))
     }
+
+    func testFuelInMilesIsPricePerGallonOverMilesPerGallon() throws {
+        // $4.20 a gallon at 6 mpg is $0.70 a mile, plus $0.80 of the rest.
+        let cost = try XCTUnwrap(OperatingCosts.perUnit(fuelPrice: 4.2, economy: 6, otherPerUnit: 0.8, unit: .miles))
+        XCTAssertEqual(cost, 1.5, accuracy: 0.0001)
+    }
+
+    func testFuelInKilometresUsesLitresPerHundred() throws {
+        // €1.80 a litre at 35 L/100 km is €0.63 a km.
+        let cost = try XCTUnwrap(OperatingCosts.perUnit(fuelPrice: 1.8, economy: 35, otherPerUnit: 0, unit: .kilometers))
+        XCTAssertEqual(cost, 0.63, accuracy: 0.0001)
+    }
+
+    func testZeroEconomyGivesNoAnswerRatherThanInfinity() {
+        XCTAssertNil(OperatingCosts.perUnit(fuelPrice: 4, economy: 0, otherPerUnit: 0, unit: .miles))
+    }
 }
