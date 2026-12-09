@@ -6,7 +6,26 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		0F1E2D3C4B5A000000000025 /* TruckRouteShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0F1E2D3C4B5A00000000001B /* TruckRouteShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		0F1E2D3C4B5A000000000026 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				0F1E2D3C4B5A000000000025 /* TruckRouteShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		0F1E2D3C4B5A00000000001B /* TruckRouteShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TruckRouteShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0F1E2D3C4B5A000000000004 /* TruckRoute.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TruckRoute.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0F1E2D3C4B5A000000000011 /* TruckRouteTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TruckRouteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -14,6 +33,8 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		0F1E2D3C4B5A00000000000F /* TruckRoute */ = {isa = PBXFileSystemSynchronizedRootGroup; path = TruckRoute; sourceTree = "<group>"; };
 		0F1E2D3C4B5A000000000012 /* TruckRouteTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = TruckRouteTests; sourceTree = "<group>"; };
+		0F1E2D3C4B5A00000000001C /* TruckRouteShare */ = {isa = PBXFileSystemSynchronizedRootGroup; path = TruckRouteShare; sourceTree = "<group>"; };
+		0F1E2D3C4B5A00000000001D /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -31,6 +52,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0F1E2D3C4B5A000000000020 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXContainerItemProxy section */
@@ -41,6 +69,13 @@
 			remoteGlobalIDString = 0F1E2D3C4B5A000000000005;
 			remoteInfo = TruckRoute;
 		};
+		0F1E2D3C4B5A000000000027 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0F1E2D3C4B5A000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0F1E2D3C4B5A00000000001E;
+			remoteInfo = TruckRouteShare;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXTargetDependency section */
@@ -48,6 +83,11 @@
 			isa = PBXTargetDependency;
 			target = 0F1E2D3C4B5A000000000005 /* TruckRoute */;
 			targetProxy = 0F1E2D3C4B5A00000000001A /* PBXContainerItemProxy */;
+		};
+		0F1E2D3C4B5A000000000028 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0F1E2D3C4B5A00000000001E /* TruckRouteShare */;
+			targetProxy = 0F1E2D3C4B5A000000000027 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -57,6 +97,8 @@
 			children = (
 				0F1E2D3C4B5A00000000000F /* TruckRoute */,
 				0F1E2D3C4B5A000000000012 /* TruckRouteTests */,
+				0F1E2D3C4B5A00000000001C /* TruckRouteShare */,
+				0F1E2D3C4B5A00000000001D /* Shared */,
 				0F1E2D3C4B5A000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -66,6 +108,7 @@
 			children = (
 				0F1E2D3C4B5A000000000004 /* TruckRoute.app */,
 				0F1E2D3C4B5A000000000011 /* TruckRouteTests.xctest */,
+				0F1E2D3C4B5A00000000001B /* TruckRouteShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -80,13 +123,16 @@
 				0F1E2D3C4B5A000000000006 /* Sources */,
 				0F1E2D3C4B5A000000000007 /* Frameworks */,
 				0F1E2D3C4B5A000000000008 /* Resources */,
+				0F1E2D3C4B5A000000000026 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				0F1E2D3C4B5A000000000028 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				0F1E2D3C4B5A00000000000F /* TruckRoute */,
+				0F1E2D3C4B5A00000000001D /* Shared */,
 			);
 			name = TruckRoute;
 			productName = TruckRoute;
@@ -114,6 +160,27 @@
 			productReference = 0F1E2D3C4B5A000000000011 /* TruckRouteTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		0F1E2D3C4B5A00000000001E /* TruckRouteShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0F1E2D3C4B5A000000000022 /* Build configuration list for PBXNativeTarget "TruckRouteShare" */;
+			buildPhases = (
+				0F1E2D3C4B5A00000000001F /* Sources */,
+				0F1E2D3C4B5A000000000020 /* Frameworks */,
+				0F1E2D3C4B5A000000000021 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0F1E2D3C4B5A00000000001C /* TruckRouteShare */,
+				0F1E2D3C4B5A00000000001D /* Shared */,
+			);
+			name = TruckRouteShare;
+			productName = TruckRouteShare;
+			productReference = 0F1E2D3C4B5A00000000001B /* TruckRouteShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -130,6 +197,9 @@
 					0F1E2D3C4B5A000000000010 = {
 						CreatedOnToolsVersion = 16.0;
 						TestTargetID = 0F1E2D3C4B5A000000000005;
+					};
+					0F1E2D3C4B5A00000000001E = {
+						CreatedOnToolsVersion = 16.0;
 					};
 				};
 			};
@@ -149,6 +219,7 @@
 			targets = (
 				0F1E2D3C4B5A000000000005 /* TruckRoute */,
 				0F1E2D3C4B5A000000000010 /* TruckRouteTests */,
+				0F1E2D3C4B5A00000000001E /* TruckRouteShare */,
 			);
 		};
 /* End PBXProject section */
@@ -168,6 +239,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0F1E2D3C4B5A000000000021 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -179,6 +257,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		0F1E2D3C4B5A000000000013 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0F1E2D3C4B5A00000000001F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -246,9 +331,11 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Supporting/TruckRoute.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 7;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Supporting/TruckRoute-Info.plist";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -272,9 +359,11 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Supporting/TruckRoute.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 7;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Supporting/TruckRoute-Info.plist";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -327,6 +416,56 @@
 			};
 			name = Release;
 		};
+		0F1E2D3C4B5A000000000023 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Supporting/TruckRouteShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 7;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Supporting/TruckRouteShare-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = TruckRoute;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.n0funallowed.TruckRoute.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		0F1E2D3C4B5A000000000024 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Supporting/TruckRouteShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 7;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Supporting/TruckRouteShare-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = TruckRoute;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.n0funallowed.TruckRoute.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -353,6 +492,15 @@
 			buildConfigurations = (
 				0F1E2D3C4B5A000000000017 /* Debug */,
 				0F1E2D3C4B5A000000000018 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0F1E2D3C4B5A000000000022 /* Build configuration list for PBXNativeTarget "TruckRouteShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0F1E2D3C4B5A000000000023 /* Debug */,
+				0F1E2D3C4B5A000000000024 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

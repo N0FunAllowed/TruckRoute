@@ -7,6 +7,8 @@ struct PlaceFormView: View {
     let place: Place?
     /// Called with the saved place, so a load form can select what it just added.
     var onSave: ((Place) -> Void)?
+    /// A place shared in from Apple Maps or Google Maps, to fill a new address in from.
+    var shared: SharedPlace?
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -14,6 +16,8 @@ struct PlaceFormView: View {
     /// Only so deleting from here can warn about what's using this address,
     /// exactly as deleting from the list does.
     @Query private var loads: [Load]
+    /// For opening the map at the yard when there's nothing else to go on.
+    @Query(filter: #Predicate<Place> { $0.isHomeBase }) private var homeBases: [Place]
 
     @State private var isConfirmingDelete = false
 
@@ -28,6 +32,8 @@ struct PlaceFormView: View {
     /// Set while filling the address in from a suggestion, so the onChange
     /// below doesn't throw away the coordinate that came with it.
     @State private var isApplyingSuggestion = false
+    @State private var isShowingMap = false
+    @State private var isReadingShare = false
 
     private var canSave: Bool { !address.trimmed.isEmpty }
 
@@ -35,6 +41,13 @@ struct PlaceFormView: View {
         NavigationStack {
             Form {
                 Section {
+                    if isReadingShare {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Reading the shared place…")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     TextField("Name", text: $name)
                     TextField("Address", text: $address, axis: .vertical)
                         .lineLimit(2...)
@@ -47,8 +60,13 @@ struct PlaceFormView: View {
                             lookupError = nil
                             completer.update(query: newValue)
                         }
+                    Button {
+                        isShowingMap = true
+                    } label: {
+                        Label("Find on the map", systemImage: "map")
+                    }
                 } footer: {
-                    Text("Start typing and pick a suggestion to confirm it's a real place.")
+                    Text("Type and pick a suggestion, or find it on the map. You can also share a place to TruckRoute from Apple Maps or Google Maps.")
                 }
                 .textInputAutocapitalization(.words)
 
@@ -99,6 +117,15 @@ struct PlaceFormView: View {
                 }
             }
             .onAppear(perform: loadExisting)
+            .task { await fillFromShare() }
+            .sheet(isPresented: $isShowingMap) {
+                MapPlacePicker(
+                    start: confirmed ?? homeBases.first?.coordinate,
+                    startName: confirmed == nil ? nil : name,
+                    startAddress: confirmed == nil ? nil : address,
+                    onPick: usePicked
+                )
+            }
             // Deleting from the list asks first and says what's using the
             // address; deleting from here used to do neither.
             .confirmationDialog(
@@ -131,7 +158,7 @@ struct PlaceFormView: View {
                     .foregroundStyle(.green)
                     .font(.subheadline)
             }
-        } else if !address.trimmed.isEmpty {
+        } else if !address.trimmed.isEmpty || lookupError != nil {
             Section {
                 Button {
                     lookUpTypedAddress()
@@ -145,7 +172,7 @@ struct PlaceFormView: View {
                         Label("Check this address", systemImage: "mappin.and.ellipse")
                     }
                 }
-                .disabled(isLookingUp)
+                .disabled(isLookingUp || address.trimmed.isEmpty)
 
                 if let lookupError {
                     Label(lookupError, systemImage: "exclamationmark.triangle.fill")
@@ -167,6 +194,48 @@ struct PlaceFormView: View {
         address = place.address
         notes = place.notes
         confirmed = place.coordinate
+    }
+
+    private func usePicked(_ picked: PickedPlace) {
+        if let pickedName = picked.name, name.trimmed.isEmpty {
+            name = pickedName
+        }
+        isApplyingSuggestion = address != picked.address
+        address = picked.address
+        confirmed = picked.coordinate
+        lookupError = nil
+        completer.clear()
+    }
+
+    /// Fills a new address in from a place shared from Apple Maps or Google
+    /// Maps, then checks it on the map the same way a typed one would be.
+    private func fillFromShare() async {
+        guard let shared, place == nil else { return }
+        isReadingShare = true
+        defer { isReadingShare = false }
+
+        let found = await SharedPlaceResolver().resolve(shared)
+        if let foundName = found.name, name.trimmed.isEmpty {
+            name = foundName
+        }
+        var foundAddress = found.address
+        if foundAddress == nil, let coordinate = found.coordinate {
+            foundAddress = try? await GeocodingService.shared.address(for: coordinate)
+        }
+        if let coordinate = found.coordinate {
+            let text = foundAddress
+                ?? String(format: "Pin at %.5f, %.5f", coordinate.latitude, coordinate.longitude)
+            usePicked(PickedPlace(name: nil, address: text, coordinate: coordinate))
+        } else if let foundAddress {
+            isApplyingSuggestion = address != foundAddress
+            address = foundAddress
+            lookUpTypedAddress()
+        } else if let foundName = found.name {
+            // Only a name, like "Costco Joliet": let the suggestions find it.
+            address = foundName
+        } else {
+            lookupError = "Couldn't find a place in what was shared. Try finding it on the map."
+        }
     }
 
     private func select(_ suggestion: MKLocalSearchCompletion) {
