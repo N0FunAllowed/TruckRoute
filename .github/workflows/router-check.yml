@@ -1,12 +1,9 @@
 name: Router checks
 
 on:
+  # Every pull request, not only ones touching the router: master requires
+  # test-router, and a required check that never runs blocks the merge.
   pull_request:
-    paths:
-      - "scripts/**"
-      - "tests/**"
-      - "config/**"
-      - ".github/workflows/router-check.yml"
   push:
     branches: [master]
     paths:
