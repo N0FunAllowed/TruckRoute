@@ -155,17 +155,6 @@ final class MapsLinkTests: XCTestCase {
         XCTAssertNil(SharedPlace(openURL: url("truckroute://something-else")))
     }
 
-    func testPendingShareIsTakenOnce() {
-        let suite = "MapsLinkTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        let shared = SharedPlace(name: "Acme")
-        shared.savePending(in: defaults)
-        XCTAssertEqual(SharedPlace.takePending(from: defaults), shared)
-        XCTAssertNil(SharedPlace.takePending(from: defaults))
-    }
-
     func testEmptyShareIsEmpty() {
         XCTAssertTrue(SharedPlace(name: "  ", text: "\n").isEmpty)
         XCTAssertFalse(SharedPlace(link: url("https://maps.app.goo.gl/x")).isEmpty)

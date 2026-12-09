@@ -32,12 +32,6 @@ extension SharedPlace {
     private static let urlHost = "add-place"
     private static let queryName = "place"
 
-    /// The App Group both targets belong to. The extension leaves a share here
-    /// in case it can't open the app itself; the app picks it up next time it
-    /// comes to the front.
-    static let appGroup = "group.com.n0funallowed.TruckRoute"
-    private static let pendingKey = "pendingSharedPlace"
-
     /// `truckroute://add-place?place=<base64 JSON>`, which opens the app on a
     /// new-address form filled in from this share.
     var openURL: URL? {
@@ -62,28 +56,6 @@ extension SharedPlace {
             let place = try? JSONDecoder().decode(SharedPlace.self, from: data)
         else { return nil }
         self = place
-    }
-
-    /// Leaves this share for the app to pick up.
-    func savePending(in defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) {
-        guard let defaults, let data = try? JSONEncoder().encode(self) else { return }
-        defaults.set(data, forKey: Self.pendingKey)
-    }
-
-    /// The share left by the extension, if there is one, removed as it's read
-    /// so the same place isn't offered twice.
-    static func takePending(
-        from defaults: UserDefaults? = UserDefaults(suiteName: appGroup)
-    ) -> SharedPlace? {
-        guard let defaults, let data = defaults.data(forKey: pendingKey) else { return nil }
-        defaults.removeObject(forKey: pendingKey)
-        return try? JSONDecoder().decode(SharedPlace.self, from: data)
-    }
-
-    /// Forgets a pending share. Used when the app opened straight from the
-    /// link, so the same share isn't offered again later.
-    static func clearPending(in defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) {
-        defaults?.removeObject(forKey: pendingKey)
     }
 }
 

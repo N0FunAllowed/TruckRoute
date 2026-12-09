@@ -48,7 +48,6 @@ struct StoreUnavailableView: View {
 struct ContentView: View {
     enum Tab: Hashable { case loads, route, history, addresses, settings }
 
-    @Environment(\.scenePhase) private var scenePhase
     @State private var tab: Tab = .loads
     @State private var incoming: IncomingPlace?
 
@@ -70,17 +69,10 @@ struct ContentView: View {
                 .tabItem { Label("Settings", systemImage: "gear") }
                 .tag(Tab.settings)
         }
-        // The share extension opens the app with the place in the link…
+        // The share extension opens the app with the place in the link.
         .onOpenURL { url in
             guard let shared = SharedPlace(openURL: url) else { return }
-            SharedPlace.clearPending()
             receive(shared)
-        }
-        // …and also leaves it in the App Group, for when it couldn't open us.
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active, let shared = SharedPlace.takePending() {
-                receive(shared)
-            }
         }
         .sheet(item: $incoming) { item in
             PlaceFormView(place: nil, shared: item.place)
@@ -88,7 +80,6 @@ struct ContentView: View {
     }
 
     private func receive(_ shared: SharedPlace) {
-        // The link and the App Group can both deliver the same share.
         guard incoming?.place != shared else { return }
         tab = .addresses
         incoming = IncomingPlace(place: shared)

@@ -7,9 +7,7 @@ import UniformTypeIdentifiers
 /// anywhere else that shares a link or text.
 ///
 /// It reads what it was handed into a `SharedPlace`, then opens TruckRoute on a
-/// new-address form filled in from it. It also leaves the place in the shared
-/// App Group, so if iOS won't let it open the app, the form is waiting the next
-/// time TruckRoute is opened.
+/// new-address form filled in from it.
 final class ShareViewController: UIViewController {
     private let status = ShareStatus()
 
@@ -42,8 +40,6 @@ final class ShareViewController: UIViewController {
             status.state = .nothingFound
             return
         }
-        place.savePending()
-
         if await open(url) {
             finish()
         } else {
@@ -171,12 +167,12 @@ private struct ShareCard: View {
                 Text("Adding to TruckRoute…")
                     .font(.headline)
             case .openAppToFinish:
-                Image(systemName: "checkmark.circle.fill")
+                Image(systemName: "exclamationmark.triangle.fill")
                     .font(.largeTitle)
-                    .foregroundStyle(.green)
-                Text("Saved for TruckRoute")
+                    .foregroundStyle(.orange)
+                Text("Couldn't open TruckRoute")
                     .font(.headline)
-                Text("Open TruckRoute to check the address and save it.")
+                Text("Open TruckRoute and use Find on the map instead.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
