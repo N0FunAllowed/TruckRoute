@@ -4,8 +4,22 @@ import SwiftData
 struct LoadListView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Load.pickupDate) private var loads: [Load]
+    /// Read so amounts redraw when the currency is changed in Settings.
+    @AppStorage(Currency.storageKey) private var currencyCode = ""
     @State private var editing: Load?
     @State private var isAdding = false
+    @State private var showDelivered = false
+    @State private var pendingDeletion: Load?
+
+    private var visibleLoads: [Load] {
+        showDelivered ? loads : loads.filter { !$0.isDelivered }
+    }
+
+    /// What's still outstanding, so it's visible without planning a route.
+    private var outstandingTotal: Double? {
+        let rates = loads.filter { !$0.isDelivered }.compactMap(\.rate)
+        return rates.isEmpty ? nil : rates.reduce(0, +)
+    }
 
     var body: some View {
         NavigationStack {
@@ -16,6 +30,12 @@ struct LoadListView: View {
                         systemImage: "shippingbox",
                         description: Text("Add this week's loads and the Route tab will order them for you.")
                     )
+                } else if visibleLoads.isEmpty {
+                    ContentUnavailableView(
+                        "All caught up",
+                        systemImage: "checkmark.circle",
+                        description: Text("Every load is delivered.")
+                    )
                 } else {
                     list
                 }
@@ -25,6 +45,9 @@ struct LoadListView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add load", systemImage: "plus") { isAdding = true }
                 }
+                ToolbarItem(placement: .secondaryAction) {
+                    Toggle("Show delivered", isOn: $showDelivered)
+                }
             }
             .sheet(isPresented: $isAdding) {
                 LoadFormView(load: nil)
@@ -32,11 +55,32 @@ struct LoadListView: View {
             .sheet(item: $editing) { load in
                 LoadFormView(load: load)
             }
+            .confirmationDialog(
+                pendingDeletion.map { "Delete \($0.displayName)?" } ?? "",
+                isPresented: Binding(
+                    get: { pendingDeletion != nil },
+                    set: { if !$0 { pendingDeletion = nil } }
+                ),
+                presenting: pendingDeletion
+            ) { load in
+                Button("Delete", role: .destructive) { context.delete(load) }
+            }
         }
     }
 
     private var list: some View {
         List {
+            if let outstandingTotal {
+                Section {
+                    HStack {
+                        Text("Outstanding")
+                        Spacer()
+                        Text(Format.money(outstandingTotal)).foregroundStyle(.green)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                }
+            }
+
             ForEach(groupedByDay, id: \.day) { group in
                 Section(Format.day(group.day)) {
                     ForEach(group.loads) { load in
@@ -46,10 +90,22 @@ struct LoadListView: View {
                             LoadRow(load: load)
                         }
                         .buttonStyle(.plain)
-                    }
-                    .onDelete { offsets in
-                        for index in offsets {
-                            context.delete(group.loads[index])
+                        .swipeActions(edge: .leading) {
+                            Button(load.isDelivered ? "Mark planned" : "Mark delivered") {
+                                load.isDelivered.toggle()
+                            }
+                            .tint(load.isDelivered ? .orange : .green)
+                            if load.isDelivered {
+                                Button(load.isPaid ? "Mark unpaid" : "Mark paid") {
+                                    load.isPaid.toggle()
+                                }
+                                .tint(load.isPaid ? .gray : .blue)
+                            }
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button("Delete", role: .destructive) {
+                                pendingDeletion = load
+                            }
                         }
                     }
                 }
@@ -59,7 +115,7 @@ struct LoadListView: View {
 
     private var groupedByDay: [(day: Date, loads: [Load])] {
         let calendar = Calendar.current
-        return Dictionary(grouping: loads) { calendar.startOfDay(for: $0.pickupDate) }
+        return Dictionary(grouping: visibleLoads) { calendar.startOfDay(for: $0.pickupDate) }
             .map { (day: $0.key, loads: $0.value.sorted { $0.pickupDate < $1.pickupDate }) }
             .sorted { $0.day < $1.day }
     }
@@ -80,10 +136,18 @@ private struct LoadRow: View {
                 if let rate = load.rate {
                     Text(Format.money(rate)).foregroundStyle(.green)
                 }
+                if load.isDelivered {
+                    Label("Delivered", systemImage: "checkmark.circle.fill")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(.green)
+                    Text(load.isPaid ? "Paid" : "Unpaid")
+                        .foregroundStyle(load.isPaid ? Color.secondary : Color.orange)
+                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
         }
         .font(.subheadline)
+        .opacity(load.isDelivered ? 0.5 : 1)
     }
 }

@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 
 PROJECT="TruckRoute.xcodeproj"
 SCHEME="TruckRoute"
-BUNDLE_ID="com.example.TruckRoute"
+BUNDLE_ID="com.n0funallowed.TruckRoute"
 DERIVED_DATA="build"
 
 if [ $# -gt 0 ]; then
