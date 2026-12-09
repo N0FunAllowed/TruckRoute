@@ -137,3 +137,11 @@ Built from the comparison with similar apps (trucker load-profit and route tools
 - **Directions** (`NavigationApp.swift`): Apple Maps or Google Maps. The app, the route summary and the PDF all say the miles and times are car estimates, since MapKit has no truck routing.
 - **Is it worth it?** (`LoadComparison.swift`, `LoadCheckSection.swift`): on the load form, plans the pickup day with and without the load. The planner now takes `PlanLoad` values and caches measured legs.
 - **History tab** (`History.swift`, `HistoryView.swift`): delivered loads by week or customer. It uses the miles each plan writes onto the load (`routeDistance`, `routeLoadedDistance`).
+
+## Update, 2026-12-08 (evening): builds 6–7
+
+- **Keyboard** (`KeyboardDismiss.swift`): a Done bar above the keyboard and drag-to-dismiss on Settings, the load form and the address form. It's drawn by hand because `ToolbarItemGroup(placement: .keyboard)` didn't appear on current iOS.
+- **Driving-hour limits** (`DrivingRules.swift`, `RouteScheduler.drive`): US property-carrying rules (11 h driving, 14 h window, 30-min break after 8 h, 10 h off). On by default, with a switch in Settings. Legs show the breaks and rests they needed. Not modelled: the 60/70-hour week, split sleeper, short-haul.
+- **Worth-it check** now plans the whole outstanding week. The leg cache is static, so it reuses the Route tab's drives.
+- **Paid tracking**: `Load.isPaid`. History has a "Waiting on payment" list and shows what each week and customer still owes.
+- **Fuel calculator** in Settings fills in the cost per mile (`OperatingCosts.perUnit(fuelPrice:economy:otherPerUnit:unit:)`).
