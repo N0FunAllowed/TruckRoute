@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   test:
-    name: Build and test TruckRoute
+    name: Build TruckRoute
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
