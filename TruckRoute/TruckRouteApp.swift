@@ -13,7 +13,7 @@ struct TruckRouteApp: App {
     private let container: Result<ModelContainer, Error>
 
     init() {
-        container = Result { try ModelContainer(for: Load.self, Place.self) }
+        container = Result { try ModelContainer(for: Load.self, Place.self, SavedLoad.self) }
     }
 
     var body: some Scene {
@@ -46,7 +46,7 @@ struct StoreUnavailableView: View {
 }
 
 struct ContentView: View {
-    enum Tab: Hashable { case loads, route, history, addresses, settings }
+    enum Tab: Hashable { case loads, saved, route, history, addresses }
 
     @State private var tab: Tab = .loads
     @State private var incoming: IncomingPlace?
@@ -56,6 +56,9 @@ struct ContentView: View {
             LoadListView()
                 .tabItem { Label("Loads", systemImage: "shippingbox") }
                 .tag(Tab.loads)
+            SavedLoadsView { tab = .loads }
+                .tabItem { Label("Saved", systemImage: "star") }
+                .tag(Tab.saved)
             RouteView()
                 .tabItem { Label("Route", systemImage: "map") }
                 .tag(Tab.route)
@@ -65,9 +68,6 @@ struct ContentView: View {
             PlaceListView()
                 .tabItem { Label("Addresses", systemImage: "book.closed") }
                 .tag(Tab.addresses)
-            SettingsView()
-                .tabItem { Label("Settings", systemImage: "gear") }
-                .tag(Tab.settings)
         }
         // The share extension opens the app with the place in the link.
         .onOpenURL { url in

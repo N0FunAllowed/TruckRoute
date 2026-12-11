@@ -16,6 +16,7 @@ struct PlaceFormView: View {
     /// Only so deleting from here can warn about what's using this address,
     /// exactly as deleting from the list does.
     @Query private var loads: [Load]
+    @Query private var savedLoads: [SavedLoad]
     /// For opening the map at the yard when there's nothing else to go on.
     @Query(filter: #Predicate<Place> { $0.isHomeBase }) private var homeBases: [Place]
 
@@ -141,7 +142,7 @@ struct PlaceFormView: View {
                 }
             } message: {
                 if let place {
-                    Text(place.deletionWarning(among: loads))
+                    Text(place.deletionWarning(among: loads, saved: savedLoads))
                 }
             }
         }

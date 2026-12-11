@@ -54,7 +54,7 @@ final class Place {
     /// Lives on the model rather than in a view because both the address list
     /// and the address form delete, and a warning that only one of them showed
     /// would be worse than none.
-    func deletionWarning(among loads: [Load]) -> String {
+    func deletionWarning(among loads: [Load], saved: [SavedLoad] = []) -> String {
         var warnings: [String] = []
         if isHomeBase {
             warnings.append("It's your home base — routes won't have a starting point until you pick a new one.")
@@ -62,6 +62,10 @@ final class Place {
         let count = loadsInUse(among: loads)
         if count > 0 {
             warnings.append("\(count) load\(count == 1 ? "" : "s") use this address and will be left without one.")
+        }
+        let savedCount = saved.filter { $0.pickup === self || $0.dropoff === self }.count
+        if savedCount > 0 {
+            warnings.append("\(savedCount) saved load\(savedCount == 1 ? "" : "s") use it too.")
         }
         return warnings.isEmpty ? "Nothing is using this address." : warnings.joined(separator: " ")
     }
