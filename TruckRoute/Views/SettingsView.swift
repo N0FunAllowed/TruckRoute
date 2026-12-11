@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
     @Query(sort: \Place.name) private var places: [Place]
     @AppStorage(DistanceUnit.storageKey) private var unit = DistanceUnit.miles
     /// Empty until chosen, which means "follow the phone's region".
@@ -160,6 +161,11 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .keyboardDoneButton()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .onAppear(perform: showStoredCost)
             .onChange(of: unit) { showStoredCost() }
             .onChange(of: costText) { storeCost() }
