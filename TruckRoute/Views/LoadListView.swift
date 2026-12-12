@@ -10,6 +10,9 @@ struct LoadListView: View {
     @State private var isAdding = false
     @State private var showDelivered = false
     @State private var pendingDeletion: Load?
+    @State private var isShowingSettings = false
+    /// The load just kept in the Saved tab, for a short confirmation.
+    @State private var justSaved: Load?
 
     private var visibleLoads: [Load] {
         showDelivered ? loads : loads.filter { !$0.isDelivered }
@@ -48,12 +51,27 @@ struct LoadListView: View {
                 ToolbarItem(placement: .secondaryAction) {
                     Toggle("Show delivered", isOn: $showDelivered)
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Settings", systemImage: "gear") { isShowingSettings = true }
+                }
             }
             .sheet(isPresented: $isAdding) {
                 LoadFormView(load: nil)
             }
             .sheet(item: $editing) { load in
                 LoadFormView(load: load)
+            }
+            .sheet(isPresented: $isShowingSettings) {
+                SettingsView()
+            }
+            .alert(
+                "Saved for reuse",
+                isPresented: Binding(get: { justSaved != nil }, set: { if !$0 { justSaved = nil } }),
+                presenting: justSaved
+            ) { _ in
+                Button("OK") {}
+            } message: { load in
+                Text("\(load.displayName) is in the Saved tab, ready to add on any day.")
             }
             .confirmationDialog(
                 pendingDeletion.map { "Delete \($0.displayName)?" } ?? "",
@@ -107,10 +125,25 @@ struct LoadListView: View {
                                 pendingDeletion = load
                             }
                         }
+                        .contextMenu {
+                            Button("Save for reuse", systemImage: "star") {
+                                saveForReuse(load)
+                            }
+                            Button("Delete", systemImage: "trash", role: .destructive) {
+                                pendingDeletion = load
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    private func saveForReuse(_ load: Load) {
+        let saved = SavedLoad()
+        saved.capture(load.draft)
+        context.insert(saved)
+        justSaved = load
     }
 
     private var groupedByDay: [(day: Date, loads: [Load])] {

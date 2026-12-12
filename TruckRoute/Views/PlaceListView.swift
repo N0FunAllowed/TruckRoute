@@ -5,6 +5,7 @@ struct PlaceListView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Place.name) private var places: [Place]
     @Query private var loads: [Load]
+    @Query private var savedLoads: [SavedLoad]
 
     @State private var editing: Place?
     @State private var isAdding = false
@@ -41,7 +42,7 @@ struct PlaceListView: View {
             ) { place in
                 Button("Delete", role: .destructive) { context.delete(place) }
             } message: { place in
-                Text(place.deletionWarning(among: loads))
+                Text(place.deletionWarning(among: loads, saved: savedLoads))
             }
         }
     }

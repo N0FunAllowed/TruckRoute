@@ -4,6 +4,8 @@ import SwiftData
 struct LoadFormView: View {
     /// Nil when adding a new load.
     let load: Load?
+    /// What a new load starts out as, when it comes from a saved one.
+    var prefill: LoadDraft? = nil
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -32,6 +34,7 @@ struct LoadFormView: View {
     @State private var hasLoadedExisting = false
 
     @State private var isConfirmingDelete = false
+    @State private var savedForReuse = false
 
     private var canSave: Bool {
         pickup != nil && dropoff != nil && scheduleError == nil && rateError == nil && extraCostError == nil
@@ -49,26 +52,25 @@ struct LoadFormView: View {
         return "Extra costs isn't a number."
     }
 
-    /// Concise, in-form validation for the handful of ways this schedule can
-    /// contradict itself. Nil means the schedule is fine to save.
-    private var scheduleError: String? {
-        if hasPickupWindowEnd && !Self.endsAfter(pickupWindowEnd, pickupDate) {
-            return "Pickup window must end after it starts."
-        }
-        if hasDeliveryWindow {
-            if !Self.endsAfter(deliveryWindowEnd, deliveryWindowStart) {
-                return "Delivery window must end after it starts."
-            }
-            if deliveryWindowStart < pickupDate {
-                return "Delivery window can't start before pickup."
-            }
-            if hasDeliveryDate && deliveryWindowEnd > deliveryDate {
-                return "Delivery window ends after the delivery deadline."
-            }
-        } else if hasDeliveryDate && deliveryDate < pickupDate {
-            return "Delivery deadline is before pickup."
-        }
-        return nil
+    private var scheduleError: String? { draft.scheduleError }
+
+    /// The form as it stands, as a value: what Save writes and what
+    /// "Save for reuse" keeps.
+    private var draft: LoadDraft {
+        LoadDraft(
+            reference: reference.trimmed,
+            pickup: pickup,
+            dropoff: dropoff,
+            pickupDate: pickupDate,
+            pickupWindowEnd: hasPickupWindowEnd ? pickupWindowEnd : nil,
+            deliveryDate: hasDeliveryDate ? deliveryDate : nil,
+            deliveryWindowStart: hasDeliveryWindow ? deliveryWindowStart : nil,
+            deliveryWindowEnd: hasDeliveryWindow ? deliveryWindowEnd : nil,
+            serviceDurationMinutes: serviceDurationMinutes,
+            notes: notes,
+            rate: MoneyInput.parse(rateText),
+            extraCost: MoneyInput.parse(extraCostText)
+        )
     }
 
     /// The load as typed so far, for checking it against its day before it's
@@ -184,6 +186,20 @@ struct LoadFormView: View {
                         .lineLimit(3...)
                 }
 
+                // A load started from a saved one is already saved.
+                if prefill == nil {
+                    Section {
+                        Button(savedForReuse ? "Saved for reuse" : "Save for reuse", systemImage: savedForReuse ? "checkmark" : "star") {
+                            saveForReuse()
+                        }
+                        .disabled(!canSave || savedForReuse)
+                    } footer: {
+                        Text(savedForReuse
+                            ? "It's in the Saved tab, ready to add on any day."
+                            : "Keeps this load's places, times of day and pay in the Saved tab, so a run you do often is a couple of taps next time.")
+                    }
+                }
+
                 if load != nil {
                     Section {
                         Button("Delete load", role: .destructive) {
@@ -229,16 +245,8 @@ struct LoadFormView: View {
         }
     }
 
-    /// Whether `end` is at least a minute after `start`.
-    ///
-    /// The pickers only show minutes, so two times inside the same minute look
-    /// identical on screen. Comparing raw dates let them through anyway: every
-    /// date field starts as its own `Date.now`, microseconds apart, so turning
-    /// on a delivery window for a load whose pickup had already passed showed
-    /// "Opens 14:48 · Closes 14:48", passed validation as a real window, and
-    /// was never given its default length.
     static func endsAfter(_ end: Date, _ start: Date) -> Bool {
-        end.timeIntervalSince(start) >= 60
+        LoadDraft.endsAfter(end, start)
     }
 
     private func seedPickupWindow() {
@@ -268,33 +276,41 @@ struct LoadFormView: View {
     }
 
     private func loadExisting() {
-        guard let load, !hasLoadedExisting else { return }
+        guard !hasLoadedExisting, let existing = load?.draft ?? prefill else { return }
         hasLoadedExisting = true
-        reference = load.reference
-        pickup = load.pickup
-        dropoff = load.dropoff
-        pickupDate = load.pickupDate
-        notes = load.notes
-        serviceDurationMinutes = load.serviceDurationMinutes
-        if let rate = load.rate {
+        reference = existing.reference
+        pickup = existing.pickup
+        dropoff = existing.dropoff
+        pickupDate = existing.pickupDate
+        notes = existing.notes
+        serviceDurationMinutes = existing.serviceDurationMinutes
+        if let rate = existing.rate {
             rateText = MoneyInput.text(for: rate)
         }
-        if let extra = load.extraCost {
+        if let extra = existing.extraCost {
             extraCostText = MoneyInput.text(for: extra)
         }
-        if let windowEnd = load.pickupWindowEnd {
+        if let windowEnd = existing.pickupWindowEnd {
             hasPickupWindowEnd = true
             pickupWindowEnd = windowEnd
         }
-        if let delivery = load.deliveryDate {
+        if let delivery = existing.deliveryDate {
             hasDeliveryDate = true
             deliveryDate = delivery
         }
-        if let start = load.deliveryWindowStart, let end = load.deliveryWindowEnd {
+        if let start = existing.deliveryWindowStart, let end = existing.deliveryWindowEnd {
             hasDeliveryWindow = true
             deliveryWindowStart = start
             deliveryWindowEnd = end
         }
+    }
+
+    private func saveForReuse() {
+        guard canSave else { return }
+        let saved = SavedLoad()
+        saved.capture(draft)
+        context.insert(saved)
+        savedForReuse = true
     }
 
     private func save() {
@@ -306,18 +322,7 @@ struct LoadFormView: View {
             return new
         }()
 
-        target.reference = reference.trimmed
-        target.pickup = pickup
-        target.dropoff = dropoff
-        target.pickupDate = pickupDate
-        target.pickupWindowEnd = hasPickupWindowEnd ? pickupWindowEnd : nil
-        target.deliveryDate = hasDeliveryDate ? deliveryDate : nil
-        target.deliveryWindowStart = hasDeliveryWindow ? deliveryWindowStart : nil
-        target.deliveryWindowEnd = hasDeliveryWindow ? deliveryWindowEnd : nil
-        target.serviceDurationMinutes = serviceDurationMinutes
-        target.notes = notes
-        target.rate = MoneyInput.parse(rateText)
-        target.extraCost = MoneyInput.parse(extraCostText)
+        target.apply(draft)
 
         dismiss()
     }

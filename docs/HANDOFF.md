@@ -154,3 +154,11 @@ Built from the comparison with similar apps (trucker load-profit and route tools
 - **Find on the map** (`MapPlacePicker.swift`): search, tap a business, or drag the pin. The pin's screen point is converted with `MapReader` because the camera centre isn't under the pin. The card is an overlay, not a safe-area inset: an inset made the card's height changes move the camera and loop the lookup.
 - **Reverse lookups** use `MKReverseGeocodingRequest` on iOS 26+. `CLGeocoder.reverseGeocodeLocation` never returned in the iOS 27 simulator.
 - Verified in the simulator: map search, picking a business, dropped pins, and Safari → Share → TruckRoute filling in the form. Not tried: sharing from the Apple Maps and Google Maps apps themselves (the simulator's Maps wanted an ads agreement first; Google Maps isn't installed).
+
+## Update, 2026-12-11: saved loads
+
+- **Saved tab** (`SavedLoad`, `SavedLoadsView`, `SavedLoadFormView`): loads run again and again, kept without a date. Tap one, pick any number of days on the calendar, and one load is added per day; or "Change details first" opens it in the load form. Loads become saved ones from the Saved tab's +, from "Save for reuse" in the load form, or by long-pressing a load.
+- Times are stored as wall-clock minutes after midnight of the pickup day (`1440 + 900` = 15:00 next day), so a run across a daylight-saving change still lands on the paperwork's times. `SavedLoadTests` covers this.
+- `LoadDraft` is now the plain-value form of a load. The load form builds one, and its schedule checks moved onto it (`LoadFormView.endsAfter` forwards there).
+- **Settings left the tab bar** for a gear on the Loads screen, keeping five tabs so iOS doesn't add a "More" tab. The owner chose this.
+- PR #8 and issue #7 were closed at the owner's request.
