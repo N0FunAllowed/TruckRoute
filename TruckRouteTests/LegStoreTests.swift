@@ -73,3 +73,21 @@ final class LegThinningTests: XCTestCase {
         XCTAssertEqual(StoredLeg.thinned(points).count, 10)
     }
 }
+
+final class LegStoreBatchingTests: XCTestCase {
+    func testWritesWaitAndGoOutTogether() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("legs-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = LegStore(url: url, saveDelay: 60)
+        let leg = StoredLeg(travelTime: 60, distance: 1000, path: [41, -88, 41.1, -88.1], measuredAt: .now)
+        store.remember(key: "a", leg: leg)
+        store.remember(key: "b", leg: leg)
+
+        // Nothing written yet: the delay hasn't passed.
+        _ = store.load()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+
+        store.flush()
+        XCTAssertEqual(LegStore(url: url).load().count, 2)
+    }
+}

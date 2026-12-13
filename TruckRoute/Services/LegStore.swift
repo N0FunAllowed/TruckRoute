@@ -78,9 +78,15 @@ final class LegStore: @unchecked Sendable {
     private let queue = DispatchQueue(label: "LegStore")
     private var legs: [String: StoredLeg] = [:]
     private var hasLoaded = false
+    /// A plan measures legs about a second apart; writing the whole file
+    /// after each one rewrote up to a few megabytes fifty times a plan.
+    /// Writes wait this long for more legs and go out together.
+    private let saveDelay: TimeInterval
+    private var isSaveScheduled = false
 
-    init(url: URL) {
+    init(url: URL, saveDelay: TimeInterval = 2) {
         self.url = url
+        self.saveDelay = saveDelay
     }
 
     /// Everything still fresh enough to use.
@@ -100,13 +106,24 @@ final class LegStore: @unchecked Sendable {
                     .prefix(legs.count - Self.maxEntries)
                 for (key, _) in oldest { legs[key] = nil }
             }
-            save()
+            scheduleSave()
         }
     }
 
-    /// Waits for pending writes. For tests.
+    /// Writes anything waiting to be written, now. For tests, and for the app
+    /// going to the background.
     func flush() {
-        queue.sync {}
+        queue.sync {
+            if isSaveScheduled { save() }
+        }
+    }
+
+    private func scheduleSave() {
+        guard !isSaveScheduled else { return }
+        isSaveScheduled = true
+        queue.asyncAfter(deadline: .now() + saveDelay) { [self] in
+            if isSaveScheduled { save() }
+        }
     }
 
     private func loadIfNeeded(now: Date) {
@@ -118,6 +135,7 @@ final class LegStore: @unchecked Sendable {
     }
 
     private func save() {
+        isSaveScheduled = false
         guard let data = try? JSONEncoder().encode(legs) else { return }
         try? data.write(to: url, options: .atomic)
     }

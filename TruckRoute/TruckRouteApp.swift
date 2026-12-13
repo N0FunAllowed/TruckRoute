@@ -55,6 +55,7 @@ struct ContentView: View {
 
     @State private var tab: Tab = .loads
     @State private var incoming: IncomingPlace?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $tab) {
@@ -81,6 +82,11 @@ struct ContentView: View {
         }
         .sheet(item: $incoming) { item in
             PlaceFormView(place: nil, shared: item.place)
+        }
+        // Drives measured in the last moments are written in batches; get
+        // them onto disk before iOS can end the app in the background.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { LegStore.shared.flush() }
         }
     }
 
