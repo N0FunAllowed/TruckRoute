@@ -162,6 +162,9 @@ struct RouteView: View {
             Section {
                 RouteStats(route: route, unit: unit, costs: costs)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                    // Totals fill in as legs are measured; until they're all in,
+                    // "0 mi" or a part-total would read as the answer.
+                    .redacted(reason: planner.isPlanning ? .placeholder : [])
             }
 
             Section {
