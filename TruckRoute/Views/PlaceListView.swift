@@ -10,18 +10,33 @@ struct PlaceListView: View {
     @State private var editing: Place?
     @State private var isAdding = false
     @State private var pendingDeletion: Place?
+    @State private var searchText = ""
+
+    private var filteredPlaces: [Place] {
+        let query = searchText.trimmed
+        guard !query.isEmpty else { return places }
+        return places.filter {
+            $0.displayName.localizedCaseInsensitiveContains(query)
+                || $0.address.localizedCaseInsensitiveContains(query)
+                || $0.notes.localizedCaseInsensitiveContains(query)
+        }
+    }
 
     var body: some View {
         NavigationStack {
             Group {
                 if places.isEmpty {
-                    ContentUnavailableView(
-                        "No addresses yet",
-                        systemImage: "book.closed",
-                        description: Text("Add the yards, customers and docks you run to. Loads pick from this list.")
-                    )
+                    ContentUnavailableView {
+                        Label("No addresses yet", systemImage: "book.closed")
+                    } description: {
+                        Text("Add the yards, customers and docks you run to. Loads pick from this list, and you can add to it while entering a load.")
+                    } actions: {
+                        Button("Add an address") { isAdding = true }
+                            .buttonStyle(.borderedProminent)
+                    }
                 } else {
                     list
+                        .searchable(text: $searchText, prompt: "Search names, addresses, notes")
                 }
             }
             .navigationTitle("Addresses")
@@ -49,7 +64,10 @@ struct PlaceListView: View {
 
     private var list: some View {
         List {
-            ForEach(places) { place in
+            if filteredPlaces.isEmpty {
+                ContentUnavailableView.search(text: searchText)
+            }
+            ForEach(filteredPlaces) { place in
                 Button {
                     editing = place
                 } label: {

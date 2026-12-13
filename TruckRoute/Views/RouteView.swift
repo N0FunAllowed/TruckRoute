@@ -14,6 +14,7 @@ struct RouteView: View {
 
     private var costs: OperatingCosts { OperatingCosts(perMeter: costPerMeter) }
     @State private var planner = RoutePlanner()
+    @State private var isChoosingHomeBase = false
 
     private var homeBase: Place? {
         places.first(where: \.isHomeBase)
@@ -43,16 +44,19 @@ struct RouteView: View {
         NavigationStack {
             Group {
                 if homeBase == nil {
-                    ContentUnavailableView(
-                        "Set your home base",
-                        systemImage: "house",
-                        description: Text("The route starts from your yard. Pick it in Settings.")
-                    )
+                    ContentUnavailableView {
+                        Label("Set your home base", systemImage: "house")
+                    } description: {
+                        Text("Every route starts from your yard and comes back to it.")
+                    } actions: {
+                        Button("Set home base") { isChoosingHomeBase = true }
+                            .buttonStyle(.borderedProminent)
+                    }
                 } else if loads.isEmpty {
                     ContentUnavailableView(
                         "Nothing to route",
                         systemImage: "map",
-                        description: Text("Add some loads first.")
+                        description: Text("Loads you add on the Loads tab show up here, ready to put in order.")
                     )
                 } else if let route = planner.route {
                     routeDetail(route)
@@ -68,6 +72,9 @@ struct RouteView: View {
                 }
             }
             .navigationTitle("Route")
+            .sheet(isPresented: $isChoosingHomeBase) {
+                HomeBaseSheet()
+            }
             .toolbar {
                 if let route = planner.route, !route.stops.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
@@ -128,6 +135,11 @@ struct RouteView: View {
             }
 
             Section {
+                RouteStats(route: route, unit: unit, costs: costs)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+            }
+
+            Section {
                 RouteMapView(stops: route.stops)
                     .frame(height: 260)
                     .listRowInsets(EdgeInsets())
@@ -172,6 +184,87 @@ struct RouteView: View {
     }
 }
 
+/// The handful of numbers a driver looks at first, big enough to read at a
+/// glance, above the map and the stop-by-stop detail.
+private struct RouteStats: View {
+    let route: PlannedRoute
+    let unit: DistanceUnit
+    let costs: OperatingCosts
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
+            GridRow {
+                StatTile(
+                    title: "Distance",
+                    value: Format.distance(route.totalDistance, in: unit),
+                    detail: route.emptyDistance > 0
+                        ? "\(Format.distance(route.emptyDistance, in: unit)) empty"
+                        : nil
+                )
+                StatTile(
+                    title: "Driving",
+                    value: Format.duration(route.totalTravelTime),
+                    detail: "\(route.workingStopCount) stop\(route.workingStopCount == 1 ? "" : "s")"
+                )
+            }
+            if let total = route.totalRate {
+                GridRow {
+                    StatTile(
+                        title: "Pays",
+                        value: Format.money(total),
+                        detail: route.rate(per: unit).map { Format.rate($0, per: unit) },
+                        tint: .green
+                    )
+                    if let profit = route.profit(costs) {
+                        StatTile(
+                            title: "You keep",
+                            value: Format.money(profit),
+                            detail: route.profit(per: unit, costs: costs).map { Format.rate($0, per: unit) },
+                            tint: profit >= 0 ? .green : .red
+                        )
+                    } else {
+                        StatTile(
+                            title: "You keep",
+                            value: "—",
+                            detail: "Set your cost per \(unit.abbreviation) in Settings"
+                        )
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct StatTile: View {
+    let title: LocalizedStringKey
+    let value: String
+    var detail: String? = nil
+    var tint: Color = .primary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            Text(value)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if let detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct RouteSummary: View {
     let route: PlannedRoute
     let unit: DistanceUnit
@@ -179,24 +272,14 @@ private struct RouteSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("\(Format.distance(route.totalDistance, in: unit)) · \(Format.duration(route.totalTravelTime)) driving")
             if route.emptyDistance > 0, let share = route.deadheadShare {
                 Text("\(Format.distance(route.loadedDistance, in: unit)) loaded · \(Format.distance(route.emptyDistance, in: unit)) empty (\(Format.percent(share)) deadhead)")
             }
-            if let total = route.totalRate, let perUnit = route.rate(per: unit) {
-                Text("\(Format.money(total)) · \(Format.rate(perUnit, per: unit)) loaded + empty")
-                    .fontWeight(.semibold)
-            }
-            if let profit = route.profit(costs) {
-                Text("Costs \(Format.money(route.totalCosts(costs))) · you keep \(Format.money(profit))"
-                    + (route.profit(per: unit, costs: costs).map { " · \(Format.rate($0, per: unit))" } ?? ""))
-                    .fontWeight(.semibold)
-                    .foregroundStyle(profit >= 0 ? Color.green : Color.red)
+            if route.profit(costs) != nil {
+                Text("Costs \(Format.money(route.totalCosts(costs))), on every \(unit.singular) driven.")
                 if let emptyCost = route.emptyMilesCost(costs), emptyCost > 0 {
-                    Text("Empty miles cost you \(Format.money(emptyCost)), the run home included.")
+                    Text("Driving empty cost you \(Format.money(emptyCost)), the run home included.")
                 }
-            } else if route.totalRate != nil {
-                Text("Add your cost per \(unit.singular) in Settings to see what you keep.")
             }
             if route.unmeasuredLegs > 0 {
                 Text("\(route.unmeasuredLegs) leg\(route.unmeasuredLegs == 1 ? "" : "s") couldn't be measured, so these totals are low.")
@@ -223,6 +306,9 @@ private struct RouteStopRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let travelTime = stop.travelTime, let distance = stop.distance {
+                // A pickup at the yard itself has a leg of nothing; saying
+                // "Empty 0 mi · 0 min" about it is just noise.
+                if distance >= 100 || travelTime >= 60 {
                 HStack(spacing: 4) {
                     if stop.isDeadheadLeg {
                         Image(systemName: "arrow.right.to.line")
@@ -233,6 +319,7 @@ private struct RouteStopRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(stop.isDeadheadLeg ? Color.orange : Color.secondary)
+                }
                 if let note = stop.requiredStopsNote {
                     Label("Driving limits: \(note)", systemImage: "bed.double")
                         .font(.caption)

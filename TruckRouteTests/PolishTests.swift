@@ -1,0 +1,59 @@
+import XCTest
+import SwiftData
+@testable import TruckRoute
+
+final class SuggestedPickupTests: XCTestCase {
+    private var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Chicago")!
+        return calendar
+    }()
+
+    private func date(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+
+    func testDuringTheDayItIsTheNextWholeHour() {
+        XCTAssertEqual(LoadFormView.suggestedPickup(after: date(14, 9, 47), calendar: calendar), date(14, 10, 0))
+        XCTAssertEqual(LoadFormView.suggestedPickup(after: date(14, 13, 0), calendar: calendar), date(14, 14, 0))
+    }
+
+    func testInTheEveningItIsEightTomorrow() {
+        XCTAssertEqual(LoadFormView.suggestedPickup(after: date(14, 18, 5), calendar: calendar), date(15, 8, 0))
+        XCTAssertEqual(LoadFormView.suggestedPickup(after: date(14, 23, 59), calendar: calendar), date(15, 8, 0))
+    }
+
+    func testBeforeDawnItIsEightToday() {
+        XCTAssertEqual(LoadFormView.suggestedPickup(after: date(14, 2, 30), calendar: calendar), date(14, 8, 0))
+    }
+
+    func testItStaysOnTheHourAcrossTheEndOfTheMonth() {
+        XCTAssertEqual(LoadFormView.suggestedPickup(after: date(31, 20, 0), calendar: calendar),
+                       calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 8))!)
+    }
+}
+
+@MainActor
+final class HomeBaseTests: XCTestCase {
+    func testMakingOnePlaceTheHomeBaseClearsTheOthers() throws {
+        let container = try ModelContainer(
+            for: Load.self, Place.self, SavedLoad.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let yard = Place(name: "Yard", address: "1 Main St", isHomeBase: true)
+        let shop = Place(name: "Shop", address: "2 Main St")
+        context.insert(yard)
+        context.insert(shop)
+
+        Place.makeHomeBase(shop, among: [yard, shop])
+
+        XCTAssertFalse(yard.isHomeBase)
+        XCTAssertTrue(shop.isHomeBase)
+
+        // Choosing the one that's already home base leaves it there.
+        Place.makeHomeBase(shop, among: [yard, shop])
+        XCTAssertTrue(shop.isHomeBase)
+        XCTAssertFalse(yard.isHomeBase)
+    }
+}

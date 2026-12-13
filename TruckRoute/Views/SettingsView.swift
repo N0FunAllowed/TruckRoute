@@ -39,51 +39,15 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Distance", selection: $unit) {
-                        ForEach(DistanceUnit.allCases) { option in
-                            Text(option.label).tag(option)
-                        }
+                    NavigationLink {
+                        HomeBasePicker()
+                    } label: {
+                        PlaceRowLabel(role: "Home base", place: homeBase)
                     }
-                    .pickerStyle(.segmented)
-                } header: {
-                    Text("Units")
                 } footer: {
-                    Text("Rates are shown per \(unit.abbreviation) to match.")
-                }
-
-                Section {
-                    Picker("Currency", selection: currencySelection) {
-                        ForEach(Currency.choices, id: \.self) { code in
-                            Text(Currency.label(for: code)).tag(code)
-                        }
-                    }
-                } header: {
-                    Text("Money")
-                } footer: {
-                    Text("Changes the symbol only — amounts aren't converted.")
-                }
-
-                Section {
-                    Picker("Directions in", selection: $navigationApp) {
-                        ForEach(NavigationApp.allCases) { app in
-                            Text(app.label).tag(app)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                } header: {
-                    Text("Directions")
-                } footer: {
-                    Text("Both give car directions and don't know about low bridges, weight limits or truck-restricted roads. The route's miles and drive times are car estimates too.")
-                }
-
-                Section {
-                    Toggle("Driving-hour limits", isOn: $followsDrivingRules)
-                } header: {
-                    Text("Schedule")
-                } footer: {
-                    Text(followsDrivingRules
-                         ? "Arrival times include the US limits: 11 hours of driving and a 14-hour day per shift, a 30-minute break after 8 hours of driving, and 10 hours off between shifts. The weekly 60/70-hour limit isn't tracked."
-                         : "Arrival times assume the truck can keep driving. Turn this on unless you're exempt from hours-of-service rules.")
+                    Text(homeBase == nil
+                         ? "The yard every route starts from and comes back to. Routes need one."
+                         : "Every route starts from \(homeBase?.displayName ?? "") and comes back to it.")
                 }
 
                 Section {
@@ -126,37 +90,62 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    if places.isEmpty {
-                        Text("Add an address first, on the Addresses tab.")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(places) { place in
-                            Button {
-                                setHomeBase(place)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(place.displayName).foregroundStyle(.primary)
-                                        Text(place.address)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if place.isHomeBase {
-                                        Image(systemName: "checkmark").foregroundStyle(.tint)
-                                    }
-                                }
-                            }
+                    Picker("Distance", selection: $unit) {
+                        ForEach(DistanceUnit.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Units")
+                } footer: {
+                    Text("Rates are shown per \(unit.abbreviation) to match.")
+                }
+
+                Section {
+                    Picker("Currency", selection: currencySelection) {
+                        ForEach(Currency.choices, id: \.self) { code in
+                            Text(Currency.label(for: code)).tag(code)
                         }
                     }
                 } header: {
-                    Text("Home base")
+                    Text("Money")
                 } footer: {
-                    Text(
-                        homeBase == nil
-                            ? "Pick the yard every route starts from."
-                            : "Every route starts from \(homeBase?.displayName ?? "")."
-                    )
+                    Text("Changes the symbol only — amounts aren't converted.")
+                }
+
+                Section {
+                    Toggle("Driving-hour limits", isOn: $followsDrivingRules)
+                } header: {
+                    Text("Schedule")
+                } footer: {
+                    Text(followsDrivingRules
+                         ? "Arrival times include the US limits: 11 hours of driving and a 14-hour day per shift, a 30-minute break after 8 hours of driving, and 10 hours off between shifts. The weekly 60/70-hour limit isn't tracked."
+                         : "Arrival times assume the truck can keep driving. Turn this on unless you're exempt from hours-of-service rules.")
+                }
+
+                Section {
+                    Picker("Directions in", selection: $navigationApp) {
+                        ForEach(NavigationApp.allCases) { app in
+                            Text(app.label).tag(app)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Directions")
+                } footer: {
+                    Text("Both give car directions and don't know about low bridges, weight limits or truck-restricted roads. The route's miles and drive times are car estimates too.")
+                }
+
+                Section {
+                    LabeledContent("App version", value: AppInfo.version)
+                    Label("Your loads, addresses and settings are kept only on this device. TruckRoute has no account and sends nothing to us.", systemImage: "lock.shield")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("About")
+                } footer: {
+                    Text("Addresses are looked up, and drive times measured, with Apple Maps.")
                 }
             }
             .navigationTitle("Settings")
@@ -193,12 +182,5 @@ struct SettingsView: View {
             get: { currencyCode.isEmpty ? Currency.regionDefault : currencyCode },
             set: { currencyCode = $0 }
         )
-    }
-
-    private func setHomeBase(_ place: Place) {
-        for other in places where other.isHomeBase {
-            other.isHomeBase = false
-        }
-        place.isHomeBase = true
     }
 }

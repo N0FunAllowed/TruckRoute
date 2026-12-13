@@ -28,6 +28,19 @@ struct SavedLoadFormView: View {
     @State private var extraCostText = ""
     /// See `LoadFormView.hasLoadedExisting`: the place picker pops back here.
     @State private var hasLoadedExisting = false
+    /// The form as it opened, to tell whether Cancel would lose anything.
+    @State private var original: [AnyHashable]?
+
+    private var snapshot: [AnyHashable] {
+        [name, reference, pickup?.persistentModelID, dropoff?.persistentModelID,
+         pickupMinute, hasPickupWindowEnd, pickupWindowEndMinute,
+         hasDeliveryWindow, deliveryWindowStartMinute, deliveryWindowEndMinute,
+         hasDeadline, deadlineMinute, serviceDurationMinutes, notes, rateText, extraCostText]
+    }
+
+    private var hasChanges: Bool {
+        original.map { $0 != snapshot } ?? false
+    }
 
     private var rateError: String? {
         guard !rateText.trimmed.isEmpty, MoneyInput.parse(rateText) == nil else { return nil }
@@ -143,13 +156,11 @@ struct SavedLoadFormView: View {
             .navigationBarTitleDisplayMode(.inline)
             .keyboardDoneButton()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save).disabled(!canSave)
                 }
             }
+            .cancelButton(hasChanges: hasChanges)
             .onAppear(perform: loadExisting)
             .onChange(of: hasPickupWindowEnd) {
                 if hasPickupWindowEnd, pickupWindowEndMinute <= pickupMinute {
@@ -175,6 +186,7 @@ struct SavedLoadFormView: View {
     }
 
     private func loadExisting() {
+        defer { if original == nil { original = snapshot } }
         guard let saved, !hasLoadedExisting else { return }
         hasLoadedExisting = true
         name = saved.name

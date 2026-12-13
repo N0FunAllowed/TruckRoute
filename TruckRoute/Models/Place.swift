@@ -43,6 +43,14 @@ final class Place {
         name.isEmpty ? address : name
     }
 
+    /// Makes `place` the one home base, clearing the flag from every other.
+    static func makeHomeBase(_ place: Place, among places: [Place]) {
+        for other in places where other !== place && other.isHomeBase {
+            other.isHomeBase = false
+        }
+        place.isHomeBase = true
+    }
+
     /// How many of `loads` would be left without an address if this one went.
     func loadsInUse(among loads: [Load]) -> Int {
         loads.filter { $0.pickup === self || $0.dropoff === self }.count

@@ -38,6 +38,13 @@ struct PlaceFormView: View {
 
     private var canSave: Bool { !address.trimmed.isEmpty }
 
+    /// The form as it opened, to tell whether Cancel would lose anything.
+    @State private var original: [String]?
+
+    private var hasChanges: Bool {
+        original.map { $0 != [name, address, notes] } ?? false
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -110,13 +117,11 @@ struct PlaceFormView: View {
             .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save).disabled(!canSave)
                 }
             }
+            .cancelButton(hasChanges: hasChanges)
             .onAppear(perform: loadExisting)
             .task { await fillFromShare() }
             .sheet(isPresented: $isShowingMap) {
@@ -187,6 +192,7 @@ struct PlaceFormView: View {
     }
 
     private func loadExisting() {
+        defer { if original == nil { original = [name, address, notes] } }
         guard let place else { return }
         name = place.name
         // Setting address fires onChange, which would otherwise treat this

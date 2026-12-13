@@ -5,11 +5,19 @@ import SwiftData
 struct PlacePicker: View {
     let title: String
     @Binding var selection: Place?
+    /// A line above the list saying what the choice is for.
+    var prompt: String? = nil
+    /// What the empty address book says, when it's worth more than the default.
+    var emptyMessage: String? = nil
 
     @Query(sort: \Place.name) private var places: [Place]
     @Environment(\.dismiss) private var dismiss
     @State private var isAdding = false
     @State private var searchText = ""
+    /// Set when an address was just added from here. Adding one is choosing
+    /// it, so the picker closes behind the new-address sheet rather than
+    /// leaving the user to find and tap Back.
+    @State private var didAddPlace = false
 
     private var filteredPlaces: [Place] {
         guard !searchText.trimmed.isEmpty else { return places }
@@ -21,12 +29,22 @@ struct PlacePicker: View {
 
     var body: some View {
         List {
+            if let prompt, !places.isEmpty {
+                Section {
+                    Text(prompt)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
             if places.isEmpty {
-                ContentUnavailableView(
-                    "No addresses yet",
-                    systemImage: "book.closed",
-                    description: Text("Add one with the + button.")
-                )
+                ContentUnavailableView {
+                    Label("No addresses yet", systemImage: "book.closed")
+                } description: {
+                    Text(emptyMessage ?? "Addresses you add here are kept for every load after this one.")
+                } actions: {
+                    Button("Add an address") { isAdding = true }
+                        .buttonStyle(.borderedProminent)
+                }
             } else if filteredPlaces.isEmpty {
                 ContentUnavailableView.search(text: searchText)
             }
@@ -37,17 +55,31 @@ struct PlacePicker: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(place.displayName).foregroundStyle(.primary)
+                            HStack(spacing: 6) {
+                                Text(place.displayName)
+                                if place.isHomeBase {
+                                    Image(systemName: "house.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(.tint)
+                                        .accessibilityLabel("Home base")
+                                }
+                            }
+                            .foregroundStyle(Color.primary)
                             Text(place.address)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.secondary)
                         }
                         Spacer()
                         if selection === place {
-                            Image(systemName: "checkmark").foregroundStyle(.tint)
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.tint)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection === place ? .isSelected : [])
             }
         }
         .navigationTitle(title)
@@ -58,9 +90,12 @@ struct PlacePicker: View {
                 Button("New address", systemImage: "plus") { isAdding = true }
             }
         }
-        .sheet(isPresented: $isAdding) {
+        .sheet(isPresented: $isAdding, onDismiss: {
+            if didAddPlace { dismiss() }
+        }) {
             PlaceFormView(place: nil) { newPlace in
                 selection = newPlace
+                didAddPlace = true
             }
         }
     }

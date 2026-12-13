@@ -35,6 +35,12 @@ struct LoadFormView: View {
 
     @State private var isConfirmingDelete = false
     @State private var savedForReuse = false
+    /// The form as it opened, to tell whether Cancel would lose anything.
+    @State private var original: LoadDraft?
+
+    private var hasChanges: Bool {
+        original.map { $0 != draft } ?? false
+    }
 
     private var canSave: Bool {
         pickup != nil && dropoff != nil && scheduleError == nil && rateError == nil && extraCostError == nil
@@ -212,13 +218,11 @@ struct LoadFormView: View {
             .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save).disabled(!canSave)
                 }
             }
+            .cancelButton(hasChanges: hasChanges)
             .onAppear(perform: loadExisting)
             // Deleting from the list asks first; deleting from here used to
             // not, even though it's the same irreversible thing.
@@ -243,6 +247,24 @@ struct LoadFormView: View {
             .onChange(of: hasDeliveryWindow) { seedDeliveryWindow() }
             .onChange(of: hasDeliveryDate) { seedDeliveryDeadline() }
         }
+    }
+
+    /// Where a new load's pickup starts out: the next whole hour in the
+    /// working day, 08:00 when it's earlier than that, or 08:00 tomorrow once
+    /// it's evening. "Now", to the minute, is almost never a
+    /// pickup time, and it meant every new load started with an odd time to
+    /// fix by hand.
+    static func suggestedPickup(after now: Date = .now, calendar: Calendar = .current) -> Date {
+        let hour = calendar.component(.hour, from: now)
+        if hour < 7 {
+            return calendar.date(bySettingHour: 8, minute: 0, second: 0, of: now) ?? now
+        }
+        if hour >= 18 {
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+            return calendar.date(bySettingHour: 8, minute: 0, second: 0, of: tomorrow) ?? now
+        }
+        let topOfHour = calendar.dateInterval(of: .hour, for: now)?.start ?? now
+        return calendar.date(byAdding: .hour, value: 1, to: topOfHour) ?? now
     }
 
     static func endsAfter(_ end: Date, _ start: Date) -> Bool {
@@ -276,8 +298,13 @@ struct LoadFormView: View {
     }
 
     private func loadExisting() {
-        guard !hasLoadedExisting, let existing = load?.draft ?? prefill else { return }
+        defer { if original == nil { original = draft } }
+        guard !hasLoadedExisting else { return }
         hasLoadedExisting = true
+        guard let existing = load?.draft ?? prefill else {
+            pickupDate = Self.suggestedPickup()
+            return
+        }
         reference = existing.reference
         pickup = existing.pickup
         dropoff = existing.dropoff

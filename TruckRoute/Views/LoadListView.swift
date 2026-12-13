@@ -4,6 +4,7 @@ import SwiftData
 struct LoadListView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Load.pickupDate) private var loads: [Load]
+    @Query(filter: #Predicate<Place> { $0.isHomeBase }) private var homeBases: [Place]
     /// Read so amounts redraw when the currency is changed in Settings.
     @AppStorage(Currency.storageKey) private var currencyCode = ""
     @State private var editing: Load?
@@ -11,6 +12,7 @@ struct LoadListView: View {
     @State private var showDelivered = false
     @State private var pendingDeletion: Load?
     @State private var isShowingSettings = false
+    @State private var isChoosingHomeBase = false
     /// The load just kept in the Saved tab, for a short confirmation.
     @State private var justSaved: Load?
 
@@ -18,9 +20,11 @@ struct LoadListView: View {
         showDelivered ? loads : loads.filter { !$0.isDelivered }
     }
 
+    private var undelivered: [Load] { loads.filter { !$0.isDelivered } }
+
     /// What's still outstanding, so it's visible without planning a route.
     private var outstandingTotal: Double? {
-        let rates = loads.filter { !$0.isDelivered }.compactMap(\.rate)
+        let rates = undelivered.compactMap(\.rate)
         return rates.isEmpty ? nil : rates.reduce(0, +)
     }
 
@@ -28,11 +32,7 @@ struct LoadListView: View {
         NavigationStack {
             Group {
                 if loads.isEmpty {
-                    ContentUnavailableView(
-                        "No loads yet",
-                        systemImage: "shippingbox",
-                        description: Text("Add this week's loads and the Route tab will order them for you.")
-                    )
+                    gettingStarted
                 } else if visibleLoads.isEmpty {
                     ContentUnavailableView(
                         "All caught up",
@@ -64,6 +64,9 @@ struct LoadListView: View {
             .sheet(isPresented: $isShowingSettings) {
                 SettingsView()
             }
+            .sheet(isPresented: $isChoosingHomeBase) {
+                HomeBaseSheet()
+            }
             .alert(
                 "Saved for reuse",
                 isPresented: Binding(get: { justSaved != nil }, set: { if !$0 { justSaved = nil } }),
@@ -86,21 +89,50 @@ struct LoadListView: View {
         }
     }
 
+    /// The first screen anyone sees. Says what the app is for and puts the
+    /// one thing it can't work without, a home base, a tap away instead of
+    /// behind the gear.
+    private var gettingStarted: some View {
+        ContentUnavailableView {
+            Label("Plan your week", systemImage: "shippingbox")
+        } description: {
+            Text(homeBases.isEmpty
+                 ? "Start with your home base — the yard every route starts from. Then add this week's loads, and the Route tab puts them in order and times every stop."
+                 : "Add this week's loads, and the Route tab puts them in order, times every stop and shows what each one pays per mile.")
+        } actions: {
+            if homeBases.isEmpty {
+                Button("Set home base") { isChoosingHomeBase = true }
+                    .buttonStyle(.borderedProminent)
+                Button("Add a load") { isAdding = true }
+            } else {
+                Button("Add a load") { isAdding = true }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
     private var list: some View {
         List {
             if let outstandingTotal {
                 Section {
                     HStack {
-                        Text("Outstanding")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Still to deliver")
+                                .font(.subheadline.weight(.semibold))
+                            Text("\(undelivered.count) load\(undelivered.count == 1 ? "" : "s")")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                         Spacer()
-                        Text(Format.money(outstandingTotal)).foregroundStyle(.green)
+                        Text(Format.money(outstandingTotal))
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.green)
                     }
-                    .font(.subheadline.weight(.semibold))
                 }
             }
 
             ForEach(groupedByDay, id: \.day) { group in
-                Section(Format.day(group.day)) {
+                Section(Format.dayHeading(group.day)) {
                     ForEach(group.loads) { load in
                         Button {
                             editing = load

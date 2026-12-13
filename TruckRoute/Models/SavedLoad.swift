@@ -5,7 +5,7 @@ import SwiftData
 /// what a saved load turns into for a given day, and what gets checked before
 /// either is saved. Holds no SwiftData object of its own, so building one
 /// never inserts anything.
-struct LoadDraft {
+struct LoadDraft: Equatable {
     var reference = ""
     var pickup: Place?
     var dropoff: Place?
