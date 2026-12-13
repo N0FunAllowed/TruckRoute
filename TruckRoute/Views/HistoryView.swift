@@ -78,6 +78,18 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("History")
+            .toolbar {
+                if !delivered.isEmpty {
+                    ToolbarItem(placement: .primaryAction) {
+                        ShareLink(
+                            item: HistoryExport(rows: delivered.map(HistoryCSV.Row.init), unit: unit),
+                            preview: SharePreview("Delivered loads (CSV)")
+                        ) {
+                            Label("Export", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
+            }
         }
     }
 }
