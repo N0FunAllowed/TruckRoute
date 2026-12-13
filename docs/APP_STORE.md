@@ -6,14 +6,13 @@ into App Store Connect yet.
 
 ## Still needed from the owner
 
-- [ ] **Privacy policy URL.** Required. `docs/PRIVACY.md` is ready to host —
-      GitHub Pages, a Google Site or any web page works. Paste the URL into
-      App Store Connect → App Privacy.
-- [ ] **Support URL.** Required. Can be the same page with a contact email
-      added, or a simple contact page.
-- [ ] **Screenshots.** Required for 6.9" iPhone. The app also runs on iPad
-      (`TARGETED_DEVICE_FAMILY = 1,2`), so 13" iPad screenshots are required
-      too — or turn iPad off before submitting if it shouldn't ship there.
+- [ ] **Privacy policy URL.** Required. The owner is hosting it on their own
+      site: `docs/PRIVACY.md` is the text (fill in the contact line). Paste
+      the URL into App Store Connect → App Privacy.
+- [ ] **Support URL.** Required. A page on the same site with a contact
+      email is enough.
+- [ ] **Screenshots.** Required for 6.9" iPhone only: v1 is iPhone-only
+      (decided 2026-12-12; `TARGETED_DEVICE_FAMILY = 1`), so no iPad ones.
       Drafts are in `docs/screenshots/iphone-6.9/` (1320 × 2868, the size
       App Store Connect asks for). They were taken on a 6.3" simulator and
       scaled up about 9%, so they're a touch soft; retake them on an iPhone
@@ -30,7 +29,8 @@ into App Store Connect yet.
       6. Saved tab
 - [ ] **Name.** The App Store Connect record is "TruckRoute Dispatch" (the
       home-screen name is "TruckRoute"). Keep, or change before submitting.
-- [ ] **Price.** Free or paid — set under Pricing and Availability.
+- [ ] **Price.** Free (decided 2026-12-12) — set under Pricing and
+      Availability.
 
 ## Listing text
 

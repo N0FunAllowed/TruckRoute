@@ -176,4 +176,4 @@ An overnight pass for a first App Store submission. Build 11 is on TestFlight; l
 - **Release files:** `PrivacyInfo.xcprivacy`, `docs/APP_STORE.md` (listing draft + owner to-do), `docs/PRIVACY.md`, draft screenshots in `docs/screenshots/iphone-6.9/`.
 - **Sample data:** Debug builds only, launch argument `-TruckRouteDemoData YES` (replaces the store). Not compiled into Release.
 
-Open questions for the owner are listed at the end of `docs/APP_STORE.md`: privacy/support URLs, price, and whether to ship iPad (enabled, untested; App Store Connect will also want iPad screenshots if it stays).
+Owner decisions (2026-12-12): v1 is iPhone-only and free; the owner hosts the privacy and support pages; the share extension keeps opening the app directly (if App Review objects, switch it to saving the place for the app to pick up on next launch). What's still to do is listed at the top of `docs/APP_STORE.md`.
