@@ -51,11 +51,7 @@ enum Currency {
     /// "US Dollar ($)" and the like, for the Settings picker.
     static func label(for code: String, locale: Locale = .current) -> String {
         let name = locale.localizedString(forCurrencyCode: code) ?? code
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.locale = locale
-        formatter.currencyCode = code
-        let symbol = formatter.currencySymbol ?? ""
+        let symbol = symbol(for: code, locale: locale)
         return symbol.isEmpty ? name : "\(name) (\(symbol))"
     }
 }

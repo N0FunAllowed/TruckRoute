@@ -14,6 +14,10 @@ struct TruckRouteApp: App {
 
     init() {
         container = Result { try ModelContainer(for: Load.self, Place.self, SavedLoad.self) }
+        // Reading measured drives from disk can be a few megabytes of JSON.
+        // Doing it now, off the main thread, means the first plan doesn't
+        // freeze the screen while it decodes.
+        Task.detached(priority: .utility) { _ = LegStore.shared.load() }
     }
 
     var body: some Scene {

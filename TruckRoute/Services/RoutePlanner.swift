@@ -22,9 +22,10 @@ final class RoutePlanner {
     private let coordinateResolver: LoadCoordinateResolver
 
     /// When the last directions request was sent, so the next one can wait out
-    /// the remainder of `directionsInterval` rather than piling on. Pacing is
-    /// bookkeeping, not state any view should re-render for.
-    @ObservationIgnored private var lastDirectionsRequest: ContinuousClock.Instant?
+    /// the remainder of `directionsInterval` rather than piling on. Shared by
+    /// every planner: MapKit's limit is per app, and the Route tab can still be
+    /// measuring while the load form runs its own check.
+    private static var lastDirectionsRequest: ContinuousClock.Instant?
 
     init(coordinateResolver: LoadCoordinateResolver = .live) {
         self.coordinateResolver = coordinateResolver
@@ -405,16 +406,17 @@ final class RoutePlanner {
     }
 
     /// Sleeps until at least `directionsInterval` (plus `extra`) has passed
-    /// since the last directions request, then marks this moment as the latest.
+    /// since the last directions request from any planner.
     private func pace(extra: Duration) async {
         let gap = Self.directionsInterval + extra
-        if let last = lastDirectionsRequest {
-            let waited = ContinuousClock.now - last
-            if waited < gap {
-                try? await Task.sleep(for: gap - waited)
-            }
+        let now = ContinuousClock.now
+        // Claims the next slot before sleeping, so a second planner waiting
+        // at the same time queues behind this one instead of firing with it.
+        let slot = Self.lastDirectionsRequest.map { max(now, $0 + gap) } ?? now
+        Self.lastDirectionsRequest = slot
+        if slot > now {
+            try? await Task.sleep(until: slot, clock: .continuous)
         }
-        lastDirectionsRequest = ContinuousClock.now
     }
 }
 

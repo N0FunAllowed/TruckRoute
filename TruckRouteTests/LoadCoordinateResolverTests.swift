@@ -16,7 +16,7 @@ final class LoadCoordinateResolverTests: XCTestCase {
         func geocode(_ address: String) async throws -> CLLocationCoordinate2D {
             lookups.append(address)
             guard let coordinate = coordinates[address] else {
-                throw LoadCoordinateError.missingPlace(role: address)
+                throw GeocodingError.notFound(address)
             }
             return coordinate
         }
@@ -82,45 +82,22 @@ final class LoadCoordinateResolverTests: XCTestCase {
         let resolver = LoadCoordinateResolver(geocoder: geocoder.geocode)
 
         let place = Place(name: "Yard", address: "1 Old Dock Rd")
-        let firstLoad = Load(pickup: place)
-        let secondLoad = Load(pickup: place)
-
-        _ = try await resolver.resolvePickup(of: firstLoad)
+        
+        _ = try await resolver.resolve(place)
 
         place.address = "2 New Dock Rd"
         place.coordinate = nil
 
-        let firstAfterEdit = try await resolver.resolvePickup(of: firstLoad)
-        let secondAfterEdit = try await resolver.resolvePickup(of: secondLoad)
+        // Each load reads through its own reference to the shared place.
+        let firstLoad = Load(pickup: place)
+        let secondLoad = Load(pickup: place)
+        let firstAfterEdit = try await resolver.resolve(try XCTUnwrap(firstLoad.pickup))
+        let secondAfterEdit = try await resolver.resolve(try XCTUnwrap(secondLoad.pickup))
 
         XCTAssertEqual(firstAfterEdit.latitude, oakland.latitude, accuracy: 0.0001)
         XCTAssertEqual(secondAfterEdit.latitude, oakland.latitude, accuracy: 0.0001)
         // The second load's resolve found the coordinate already cached from
         // the first, so the address was only looked up once after the edit.
         XCTAssertEqual(geocoder.lookups, ["1 Old Dock Rd", "2 New Dock Rd"])
-    }
-
-    func testResolvingAPickupWithNoPlaceSetThrows() async {
-        let resolver = LoadCoordinateResolver { _ in self.sanFrancisco }
-        let load = Load()
-
-        do {
-            _ = try await resolver.resolvePickup(of: load)
-            XCTFail("Expected resolvePickup to throw when no pickup place is set")
-        } catch {
-            // Expected.
-        }
-    }
-
-    func testResolvingADropoffWithNoPlaceSetThrows() async {
-        let resolver = LoadCoordinateResolver { _ in self.sanFrancisco }
-        let load = Load()
-
-        do {
-            _ = try await resolver.resolveDropoff(of: load)
-            XCTFail("Expected resolveDropoff to throw when no drop-off place is set")
-        } catch {
-            // Expected.
-        }
     }
 }

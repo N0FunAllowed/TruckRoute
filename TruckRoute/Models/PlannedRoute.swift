@@ -1,6 +1,7 @@
 import Foundation
 import CoreLocation
 import MapKit
+import SwiftUI
 
 enum StopKind {
     case start
@@ -14,6 +15,15 @@ enum StopKind {
         case .pickup: "Pick up"
         case .dropoff: "Drop off"
         case .end: "Back to yard"
+        }
+    }
+
+    /// The stop's colour on the map and in the stop list.
+    var color: Color {
+        switch self {
+        case .start, .end: .gray
+        case .pickup: .blue
+        case .dropoff: .green
         }
     }
 }

@@ -415,7 +415,7 @@ private struct RouteStopRow: View {
                     .font(.caption.monospacedDigit().bold())
                     .foregroundStyle(.white)
                     .frame(minWidth: badgeSize, minHeight: badgeSize)
-                    .background(color, in: .circle)
+                    .background(stop.kind.color, in: .circle)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(stop.kind.label)\(stop.loadReference.map { " · \($0)" } ?? "")")
@@ -475,14 +475,6 @@ private struct RouteStopRow: View {
             }
         }
         .padding(.vertical, 2)
-    }
-
-    private var color: Color {
-        switch stop.kind {
-        case .start, .end: .gray
-        case .pickup: .blue
-        case .dropoff: .green
-        }
     }
 
     private func openInMaps() {
