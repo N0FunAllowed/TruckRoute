@@ -29,7 +29,7 @@ struct SavedLoadsView: View {
                     ContentUnavailableView {
                         Label("No saved loads", systemImage: "star")
                     } description: {
-                        Text("Keep the loads you run again and again — same places, times and pay — and add them to any day in a couple of taps. Add one here, or tap Save for reuse on any load.")
+                        Text("Keep the loads you run again and again — same places, times and pay — and add them to any day in a couple of taps. Add one here, or touch and hold a load on the Loads tab and choose Save for reuse.")
                     } actions: {
                         Button("Add a saved load") { isAdding = true }
                     }
@@ -99,7 +99,7 @@ struct SavedLoadsView: View {
                     }
                 }
             } footer: {
-                Text("Tap one to add it to Loads. Swipe right to edit it.")
+                Text("Tap one to add it to Loads. Swipe right, or touch and hold, to edit it.")
             }
         }
     }
