@@ -264,7 +264,11 @@ private struct RouteStats: View {
             StatTile(
                 title: "You keep",
                 value: Format.money(profit),
-                detail: route.profit(per: unit, costs: costs).map { Format.rate($0, per: unit) },
+                // With only tolls and lumper fees taken off, "you keep" would
+                // otherwise read as take-home with fuel already paid.
+                detail: costs.isSet
+                    ? route.profit(per: unit, costs: costs).map { Format.rate($0, per: unit) }
+                    : "Before running costs. Set yours in Settings",
                 tint: profit >= 0 ? .green : .red
             )
         } else {

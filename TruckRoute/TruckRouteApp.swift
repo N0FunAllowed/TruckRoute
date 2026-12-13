@@ -22,6 +22,11 @@ struct TruckRouteApp: App {
             case .success(let container):
                 ContentView()
                     .modelContainer(container)
+                #if DEBUG
+                    .task {
+                        if DemoData.isRequested { DemoData.seed(container.mainContext) }
+                    }
+                #endif
             case .failure(let error):
                 StoreUnavailableView(error: error)
             }

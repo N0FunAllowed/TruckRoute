@@ -1,0 +1,91 @@
+#if DEBUG
+import Foundation
+import SwiftData
+
+/// Sample loads and addresses for screenshots and for trying busy screens.
+/// Debug builds only, and only when launched with `-TruckRouteDemoData YES`;
+/// it replaces whatever is in the store. Business names are made up.
+enum DemoData {
+    static var isRequested: Bool {
+        UserDefaults.standard.bool(forKey: "TruckRouteDemoData")
+    }
+
+    @MainActor
+    static func seed(_ context: ModelContext, now: Date = .now, calendar: Calendar = .current) {
+        try? context.delete(model: Load.self)
+        try? context.delete(model: SavedLoad.self)
+        try? context.delete(model: Place.self)
+
+        func place(_ name: String, _ address: String, _ lat: Double, _ lon: Double, notes: String = "", home: Bool = false) -> Place {
+            let place = Place(name: name, address: address, notes: notes, isHomeBase: home)
+            place.latitude = lat
+            place.longitude = lon
+            context.insert(place)
+            return place
+        }
+
+        let yard = place("Home Yard", "Joliet, IL 60432, United States", 41.5250, -88.0817, home: true)
+        let prairie = place("Prairie Foods DC", "Aurora, IL 60505, United States", 41.7606, -88.3201,
+                            notes: "Dock 6–12. Check in at the guard shack.")
+        let lakeshore = place("Lakeshore Steel", "Gary, IN 46402, United States", 41.5934, -87.3464)
+        let badger = place("Badger Paper Co.", "Kenosha, WI 53140, United States", 42.5847, -87.8212,
+                           notes: "Gate code 4417. No drop trailers.")
+        let rockRiver = place("Rock River Grain", "Rockford, IL 61101, United States", 42.2711, -89.0940)
+        let foxValley = place("Fox Valley Cold Storage", "Elgin, IL 60120, United States", 42.0354, -88.2826,
+                              notes: "Reefer must be pre-cooled to 34°F.")
+        let hoosier = place("Hoosier Packaging", "Lafayette, IN 47901, United States", 40.4167, -86.8753)
+
+        let today = calendar.startOfDay(for: now)
+        func at(_ dayOffset: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+            let day = calendar.date(byAdding: .day, value: dayOffset, to: today)!
+            return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day)!
+        }
+
+        func load(_ reference: String, _ from: Place, _ to: Place, pickup: Date, closes: Date? = nil,
+                  deliverBy: Date? = nil, rate: Double, extra: Double? = nil,
+                  delivered: Bool = false, paid: Bool = false, miles: Double? = nil, emptyMiles: Double? = nil) {
+            let new = Load(LoadDraft(
+                reference: reference, pickup: from, dropoff: to, pickupDate: pickup,
+                pickupWindowEnd: closes, deliveryDate: deliverBy, rate: rate, extraCost: extra
+            ))
+            new.isDelivered = delivered
+            new.isPaid = paid
+            if let miles {
+                new.routeDistance = (miles + (emptyMiles ?? 0)) * 1609.344
+                new.routeLoadedDistance = miles * 1609.344
+            }
+            context.insert(new)
+        }
+
+        // This week, still to run.
+        load("Prairie Foods", prairie, badger, pickup: at(0, 7), closes: at(0, 9), deliverBy: at(0, 14), rate: 520)
+        load("Badger Paper", badger, lakeshore, pickup: at(0, 15), deliverBy: at(0, 20), rate: 610, extra: 24)
+        load("Lakeshore Steel", lakeshore, hoosier, pickup: at(1, 8), closes: at(1, 10), deliverBy: at(1, 15), rate: 690)
+        load("Hoosier Packaging", hoosier, foxValley, pickup: at(1, 16), deliverBy: at(2, 9), rate: 780, extra: 45)
+        load("Fox Valley Cold", foxValley, rockRiver, pickup: at(2, 11), deliverBy: at(2, 16), rate: 430)
+
+        // Earlier weeks, for History.
+        load("Rock River Grain", rockRiver, prairie, pickup: at(-3, 8), rate: 470, delivered: true, paid: false, miles: 72, emptyMiles: 81)
+        load("Prairie Foods", prairie, lakeshore, pickup: at(-4, 9), rate: 410, delivered: true, paid: true, miles: 58, emptyMiles: 30)
+        load("Badger Paper", badger, foxValley, pickup: at(-8, 7), rate: 450, delivered: true, paid: true, miles: 61, emptyMiles: 66)
+        load("Lakeshore Steel", lakeshore, hoosier, pickup: at(-9, 8), rate: 560, delivered: true, paid: true, miles: 108, emptyMiles: 52)
+        load("Hoosier Packaging", hoosier, yard, pickup: at(-10, 13), rate: 520, delivered: true, paid: false, miles: 124, emptyMiles: 0)
+
+        let saved = SavedLoad()
+        saved.capture(LoadDraft(reference: "Prairie Foods", pickup: prairie, dropoff: badger,
+                                pickupDate: at(0, 7), pickupWindowEnd: at(0, 9), deliveryDate: at(0, 14), rate: 520),
+                      calendar: calendar)
+        saved.name = "Prairie → Badger weekly"
+        context.insert(saved)
+
+        let saved2 = SavedLoad()
+        saved2.capture(LoadDraft(reference: "Fox Valley Cold", pickup: foxValley, dropoff: rockRiver,
+                                 pickupDate: at(0, 11), deliveryDate: at(0, 16), rate: 430),
+                       calendar: calendar)
+        context.insert(saved2)
+
+        UserDefaults.standard.set(1.85 / 1609.344, forKey: OperatingCosts.storageKey)
+        try? context.save()
+    }
+}
+#endif

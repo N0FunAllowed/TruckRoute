@@ -210,16 +210,38 @@ struct LoadListView: View {
 private struct LoadRow: View {
     let load: Load
 
+    /// "7:00 AM – 9:00 AM · deliver by 2:00 PM": when the truck has to be
+    /// where, without opening the load. Later days get their weekday.
+    private var timing: String {
+        let day = load.pickupDate
+        var text = Format.time(load.pickupDate, listedUnder: day)
+        if let closes = load.pickupWindowEnd {
+            text += " – " + Format.time(closes, listedUnder: day)
+        }
+        if let deadline = load.deliveryWindowEnd ?? load.deliveryDate {
+            text += " · " + String(localized: "deliver by \(Format.time(deadline, listedUnder: day))")
+        }
+        return text
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if !load.reference.isEmpty {
-                Text(load.reference).font(.headline)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(load.reference).font(.headline)
+                    Spacer(minLength: 8)
+                    if let rate = load.rate {
+                        Text(Format.money(rate))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.green)
+                    }
+                }
             }
             Label(load.pickup?.displayName ?? "No pickup set", systemImage: "arrow.up.circle")
             Label(load.dropoff?.displayName ?? "No drop-off set", systemImage: "arrow.down.circle")
             HStack(spacing: 6) {
-                Text(load.pickupDate.formatted(date: .omitted, time: .shortened))
-                if let rate = load.rate {
+                Text(timing)
+                if let rate = load.rate, load.reference.isEmpty {
                     Text(Format.money(rate)).foregroundStyle(.green)
                 }
                 if load.isDelivered {
