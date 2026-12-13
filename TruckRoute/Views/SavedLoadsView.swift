@@ -118,13 +118,21 @@ private struct SavedLoadRow: View {
         VStack(alignment: .leading, spacing: 4) {
             // Without a name the places below already say it.
             if let title = saved.title {
-                Text(title).font(.headline)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(.headline)
+                    Spacer(minLength: 8)
+                    if let rate = saved.rate {
+                        Text(Format.money(rate))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.green)
+                    }
+                }
             }
             Label(saved.pickup?.displayName ?? "No pickup set", systemImage: "arrow.up.circle")
             Label(saved.dropoff?.displayName ?? "No drop-off set", systemImage: "arrow.down.circle")
             HStack(spacing: 6) {
                 Text(saved.scheduleSummary)
-                if let rate = saved.rate {
+                if let rate = saved.rate, saved.title == nil {
                     Text(Format.money(rate)).foregroundStyle(.green)
                 }
             }

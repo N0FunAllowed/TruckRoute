@@ -403,12 +403,21 @@ private struct RouteStopRow: View {
                             .font(.caption)
                             .foregroundStyle(.orange)
                     } else if let arrival = stop.scheduledArrival {
-                        Label(
-                            Format.time(arrival, listedUnder: stop.day),
-                            systemImage: stop.isLate ? "exclamationmark.triangle.fill" : "clock"
-                        )
+                        // An HStack rather than a Label: a Label's icon
+                        // column left a wide gap before a short time.
+                        HStack(spacing: 4) {
+                            Image(systemName: stop.isLate ? "exclamationmark.triangle.fill" : "clock")
+                            Text(Format.time(arrival, listedUnder: stop.day))
+                            if stop.isLate {
+                                Text("· late")
+                            }
+                        }
                         .font(.caption)
                         .foregroundStyle(stop.isLate ? Color.red : Color.secondary)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(stop.isLate
+                            ? "Arrives \(Format.time(arrival, listedUnder: stop.day)), late"
+                            : "Arrives \(Format.time(arrival, listedUnder: stop.day))")
                     }
                     if let rate = stop.loadRate, stop.kind == .dropoff {
                         Text(stop.rate(per: unit).map { "\(Format.money(rate)) · \(Format.rate($0, per: unit))" }
