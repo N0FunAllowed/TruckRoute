@@ -1,5 +1,6 @@
 import XCTest
 import SwiftData
+import CoreLocation
 @testable import TruckRoute
 
 final class SuggestedPickupTests: XCTestCase {
@@ -72,5 +73,35 @@ final class DayHeadingTests: XCTestCase {
         XCTAssertTrue(Format.dayHeading(today, now: now, calendar: calendar).hasPrefix("Today · "))
         XCTAssertTrue(Format.dayHeading(tomorrow, now: now, calendar: calendar).hasPrefix("Tomorrow · "))
         XCTAssertEqual(Format.dayHeading(later, now: now, calendar: calendar), Format.day(later))
+    }
+}
+
+final class GeocodingErrorTests: XCTestCase {
+    func testGeocoderErrorsBecomeSentences() {
+        let offline = GeocodingError.from(CLError(.network), address: "1 Main St")
+        XCTAssertEqual(offline as? GeocodingError, .offline)
+
+        let missing = GeocodingError.from(CLError(.geocodeFoundNoResult), address: "1 Main St")
+        XCTAssertEqual(missing as? GeocodingError, .notFound("1 Main St"))
+
+        // Anything else passes through untouched.
+        let other = GeocodingError.from(CLError(.denied), address: "1 Main St")
+        XCTAssertNil(other as? GeocodingError)
+    }
+}
+
+final class OfflineDetectionTests: XCTestCase {
+    func testNoConnectionIsRecognisedEvenWhenWrapped() {
+        let urlError = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+        XCTAssertTrue(RoutePlanner.isOffline(urlError))
+
+        // MapKit wraps it in its own error.
+        let wrapped = NSError(domain: "MKErrorDomain", code: 2, userInfo: [NSUnderlyingErrorKey: urlError])
+        XCTAssertTrue(RoutePlanner.isOffline(wrapped))
+    }
+
+    func testOtherFailuresAreNotOffline() {
+        XCTAssertFalse(RoutePlanner.isOffline(NSError(domain: "MKErrorDomain", code: 5)))
+        XCTAssertFalse(RoutePlanner.isOffline(NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut)))
     }
 }

@@ -10,6 +10,9 @@ final class RoutePlanner {
     private(set) var isPlanning = false
     private(set) var progressNote: String?
     private(set) var errorMessage: String?
+    /// Set when the last plan found there was no connection, so the Route
+    /// tab can say why legs are missing instead of leaving it to guess.
+    private(set) var wentOffline = false
 
     /// Fingerprint of the loads and yard the current route was built from, so
     /// the Route tab can tell when what's on screen no longer matches the
@@ -75,10 +78,16 @@ final class RoutePlanner {
         publishing: Bool,
         signature: Int?
     ) async throws -> PlannedRoute {
-        if publishing { progressNote = "Looking up addresses…" }
+        if publishing {
+            progressNote = "Looking up addresses…"
+            wentOffline = false
+        }
+        isOfflineThisPlan = false
         let start: CLLocationCoordinate2D
         do {
             start = try await coordinateResolver.resolve(homeBase)
+        } catch GeocodingError.offline {
+            throw PlanningError.offline
         } catch {
             throw PlanningError.homeBaseNotFound(homeBase.displayName)
         }
@@ -322,12 +331,36 @@ final class RoutePlanner {
     /// progress per leg.
     private static let directionsInterval: Duration = .milliseconds(1_250)
 
+    /// Once one request has failed for want of a connection, the rest of
+    /// this plan doesn't try: each would otherwise sit through both attempts
+    /// and their waits, several seconds a leg, before giving up the same way.
+    @ObservationIgnored private var isOfflineThisPlan = false
+
+    /// Whether a directions failure means there's no connection at all, as
+    /// opposed to a road route not existing or MapKit throttling.
+    nonisolated static func isOffline(_ error: Error) -> Bool {
+        let offlineCodes: Set<Int> = [
+            NSURLErrorNotConnectedToInternet,
+            NSURLErrorNetworkConnectionLost,
+            NSURLErrorDataNotAllowed,
+            NSURLErrorCannotFindHost,
+            NSURLErrorInternationalRoamingOff,
+        ]
+        var current: NSError? = error as NSError
+        while let error = current {
+            if error.domain == NSURLErrorDomain, offlineCodes.contains(error.code) { return true }
+            current = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return false
+    }
+
     private func drivingRoute(
         from source: CLLocationCoordinate2D,
         to destination: CLLocationCoordinate2D
     ) async -> MeasuredLeg? {
         let key = Self.legKey(source, destination)
         if let known = Self.legCache[key] { return known }
+        guard !isOfflineThisPlan else { return nil }
 
         // Two attempts: one paced normally, and if that was refused anyway, one
         // after a longer wait. Backing off further would cost more than the leg
@@ -340,7 +373,18 @@ final class RoutePlanner {
             request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
             request.transportType = .automobile
 
-            if let route = try? await MKDirections(request: request).calculate().routes.first {
+            let response: MKDirections.Response
+            do {
+                response = try await MKDirections(request: request).calculate()
+            } catch {
+                if Self.isOffline(error) {
+                    isOfflineThisPlan = true
+                    wentOffline = true
+                    return nil
+                }
+                continue
+            }
+            if let route = response.routes.first {
                 let leg = MeasuredLeg(
                     travelTime: route.expectedTravelTime,
                     distance: route.distance,
@@ -375,11 +419,14 @@ final class RoutePlanner {
 /// Why a plan couldn't be made at all, as opposed to a load being left out.
 enum PlanningError: LocalizedError {
     case homeBaseNotFound(String)
+    case offline
 
     var errorDescription: String? {
         switch self {
         case .homeBaseNotFound(let name):
-            "Couldn't find the address for \(name), your home base."
+            "Couldn't find the address for \(name), your home base. Check it on the Addresses tab."
+        case .offline:
+            "No internet connection. Planning needs Apple Maps to look up addresses and drive times; try again once you have signal."
         }
     }
 }

@@ -2,12 +2,28 @@ import Foundation
 import CoreLocation
 import MapKit
 
-enum GeocodingError: LocalizedError {
+enum GeocodingError: LocalizedError, Equatable {
     case notFound(String)
+    case offline
+    case busy
 
     var errorDescription: String? {
         switch self {
         case .notFound(let address): "Couldn't find \"\(address)\" on the map."
+        case .offline: "No internet connection, so the address can't be looked up. Try again once you have signal."
+        case .busy: "Apple Maps is busy. Wait a minute and try again."
+        }
+    }
+
+    /// The geocoder's own errors read like "The operation couldn't be
+    /// completed. (kCLErrorDomain error 2.)", which tells a driver nothing.
+    static func from(_ error: Error, address: String) -> Error {
+        guard let error = error as? CLError else { return error }
+        switch error.code {
+        case .network: return GeocodingError.offline
+        case .geocodeFoundNoResult, .geocodeFoundPartialResult: return GeocodingError.notFound(address)
+        case .geocodeCanceled: return GeocodingError.busy
+        default: return error
         }
     }
 }
@@ -28,7 +44,12 @@ actor GeocodingService {
 
         try await waitForTurn()
 
-        let placemarks = try await geocoder.geocodeAddressString(address)
+        let placemarks: [CLPlacemark]
+        do {
+            placemarks = try await geocoder.geocodeAddressString(address)
+        } catch {
+            throw GeocodingError.from(error, address: address)
+        }
         guard let coordinate = placemarks.first?.location?.coordinate else {
             throw GeocodingError.notFound(address)
         }

@@ -142,6 +142,23 @@ struct RouteView: View {
                 }
             }
 
+            if planner.wentOffline, route.unmeasuredLegs > 0 {
+                Section {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("No internet connection")
+                                .font(.subheadline.weight(.semibold))
+                            Text("\(route.unmeasuredLegs) drive\(route.unmeasuredLegs == 1 ? "" : "s") couldn't be measured, so miles and arrival times are incomplete. Replan once you have signal.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "wifi.slash")
+                    }
+                    .foregroundStyle(.orange)
+                }
+            }
+
             Section {
                 RouteStats(route: route, unit: unit, costs: costs)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
