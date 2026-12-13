@@ -25,8 +25,8 @@ enum Format {
         date.formatted(.dateTime.weekday(.wide).month().day())
     }
 
-    /// A day as a list heading: "Today · Saturday, Dec 12" for today and
-    /// tomorrow, so the loads that matter right now stand out from the week.
+    /// A day as a list heading: "Today · Saturday, Dec 12" for yesterday,
+    /// today and tomorrow, so the loads that matter right now stand out from the week.
     static func dayHeading(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
         let full = date.formatted(.dateTime.weekday(.wide).month().day())
         if calendar.isDate(date, inSameDayAs: now) {
@@ -35,6 +35,10 @@ enum Format {
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
            calendar.isDate(date, inSameDayAs: tomorrow) {
             return String(localized: "Tomorrow · \(full)")
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(date, inSameDayAs: yesterday) {
+            return String(localized: "Yesterday · \(full)")
         }
         return full
     }

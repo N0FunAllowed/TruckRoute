@@ -22,6 +22,7 @@ struct LoadListView: View {
     }
 
     private var undelivered: [Load] { loads.filter { !$0.isDelivered } }
+    private var deliveredCount: Int { loads.count - undelivered.count }
 
     /// What's still outstanding, so it's visible without planning a route.
     private var outstandingTotal: Double? {
@@ -45,6 +46,7 @@ struct LoadListView: View {
                 }
             }
             .navigationTitle("Loads")
+            .sensoryFeedback(.success, trigger: deliveredCount) { old, new in new > old }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add load", systemImage: "plus") { isAdding = true }
@@ -161,6 +163,22 @@ struct LoadListView: View {
                             }
                         }
                         .contextMenu {
+                            // The swipe actions, again where a long press
+                            // finds them: swipes are easy to never discover.
+                            Button(
+                                load.isDelivered ? "Mark planned" : "Mark delivered",
+                                systemImage: load.isDelivered ? "arrow.uturn.backward" : "checkmark.circle"
+                            ) {
+                                load.isDelivered.toggle()
+                            }
+                            if load.isDelivered {
+                                Button(load.isPaid ? "Mark unpaid" : "Mark paid", systemImage: "dollarsign.circle") {
+                                    load.isPaid.toggle()
+                                }
+                            }
+                            Button("Edit", systemImage: "pencil") {
+                                editing = load
+                            }
                             Button("Save for reuse", systemImage: "star") {
                                 saveForReuse(load)
                             }

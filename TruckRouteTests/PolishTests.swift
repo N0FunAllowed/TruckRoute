@@ -66,6 +66,8 @@ final class DayHeadingTests: XCTestCase {
         let today = calendar.startOfDay(for: now)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
         let later = calendar.date(byAdding: .day, value: 2, to: today)!
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        XCTAssertTrue(Format.dayHeading(yesterday, now: now, calendar: calendar).hasPrefix("Yesterday · "))
 
         XCTAssertTrue(Format.dayHeading(today, now: now, calendar: calendar).hasPrefix("Today · "))
         XCTAssertTrue(Format.dayHeading(tomorrow, now: now, calendar: calendar).hasPrefix("Tomorrow · "))

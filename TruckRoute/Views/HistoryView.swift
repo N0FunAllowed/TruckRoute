@@ -33,7 +33,7 @@ struct HistoryView: View {
                     ContentUnavailableView(
                         "Nothing delivered yet",
                         systemImage: "clock.arrow.circlepath",
-                        description: Text("Swipe a load right on the Loads tab and mark it delivered. It shows up here with what it earned.")
+                        description: Text("On the Loads tab, swipe a load right or touch and hold it to mark it delivered. It shows up here with what it earned.")
                     )
                 } else {
                     List {
@@ -56,11 +56,16 @@ struct HistoryView: View {
                                             Button("Mark paid") { load.isPaid = true }
                                                 .tint(.green)
                                         }
+                                        .contextMenu {
+                                            Button("Mark paid", systemImage: "dollarsign.circle") {
+                                                load.isPaid = true
+                                            }
+                                        }
                                 }
                             } header: {
                                 Text("Waiting on payment · \(Format.money(awaitingPayment.compactMap(\.rate).reduce(0, +)))")
                             } footer: {
-                                Text("Swipe right on a load when the money comes in.")
+                                Text("Swipe right on a load, or touch and hold it, when the money comes in.")
                             }
                         }
 
