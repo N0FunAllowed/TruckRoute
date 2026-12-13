@@ -175,7 +175,7 @@ struct RouteView: View {
                     RouteStopRow(index: index, stop: stop, unit: unit, costs: costs)
                 }
             } header: {
-                Text("\(route.workingStopCount) stops")
+                Text("\(route.workingStopCount) stop\(route.workingStopCount == 1 ? "" : "s")")
             } footer: {
                 RouteSummary(route: route, unit: unit, costs: costs)
             }
@@ -350,7 +350,7 @@ private struct RouteSummary: View {
             Text("Miles and drive times are car estimates; they don't account for truck restrictions.")
                 .foregroundStyle(.secondary)
             if route.stopsWithUnknownSchedule > 0 {
-                Text("\(route.stopsWithUnknownSchedule) stop\(route.stopsWithUnknownSchedule == 1 ? "" : "s") have no arrival time, because the drive to them couldn't be measured.")
+                Text("\(route.stopsWithUnknownSchedule) \(route.stopsWithUnknownSchedule == 1 ? "stop has" : "stops have") no arrival time, because the drive there couldn't be measured.")
                     .foregroundStyle(.orange)
             }
         }

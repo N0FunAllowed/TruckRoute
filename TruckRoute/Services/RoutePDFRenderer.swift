@@ -130,7 +130,7 @@ enum RoutePDFRenderer {
                 var stats: [(label: String, value: String, detail: String?, color: UIColor)] = [
                     ("DISTANCE", Format.distance(route.totalDistance, in: unit),
                      route.emptyDistance > 0 ? "\(Format.distance(route.emptyDistance, in: unit)) empty" : nil, ink),
-                    ("DRIVING", Format.duration(route.totalTravelTime), "\(route.workingStopCount) stops", ink),
+                    ("DRIVING", Format.duration(route.totalTravelTime), "\(route.workingStopCount) stop\(route.workingStopCount == 1 ? "" : "s")", ink),
                 ]
                 if let total = route.totalRate {
                     stats.append(("PAYS", Format.money(total), route.rate(per: unit).map { Format.rate($0, per: unit) }, green))
