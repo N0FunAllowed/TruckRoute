@@ -37,9 +37,15 @@ struct LoadFormView: View {
     @State private var savedForReuse = false
     /// The form as it opened, to tell whether Cancel would lose anything.
     @State private var original: LoadDraft?
+    /// What was typed, alongside the parsed draft: "12OO" in the rate parses
+    /// to nothing, the same as blank, and would otherwise count as no change.
+    @State private var originalText: [String]?
+
+    private var typedText: [String] { [reference, rateText, extraCostText] }
 
     private var hasChanges: Bool {
-        original.map { $0 != draft } ?? false
+        guard let original, let originalText else { return false }
+        return original != draft || originalText != typedText
     }
 
     private var canSave: Bool {
@@ -303,7 +309,12 @@ struct LoadFormView: View {
     }
 
     private func loadExisting() {
-        defer { if original == nil { original = draft } }
+        defer {
+            if original == nil {
+                original = draft
+                originalText = typedText
+            }
+        }
         guard !hasLoadedExisting else { return }
         hasLoadedExisting = true
         guard let existing = load?.draft ?? prefill else {

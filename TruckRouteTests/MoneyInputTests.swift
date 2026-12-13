@@ -9,6 +9,8 @@ final class MoneyInputTests: XCTestCase {
     func testUSAmountsIgnoreTheDollarSignAndThousandsSeparators() throws {
         XCTAssertEqual(try XCTUnwrap(MoneyInput.parse("$2,400.50", locale: us)), 2400.5, accuracy: 0.001)
         XCTAssertEqual(try XCTUnwrap(MoneyInput.parse("2400", locale: us)), 2400, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(MoneyInput.parse("USD 1,200", locale: us)), 1200, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(MoneyInput.parse("CA$1200", locale: us)), 1200, accuracy: 0.001)
     }
 
     /// Where "," marks decimals, "." groups thousands, so "2.400,50" is two
@@ -47,5 +49,9 @@ final class MoneyInputTests: XCTestCase {
         XCTAssertNil(MoneyInput.parse("1.2.3", locale: us))
         XCTAssertNil(MoneyInput.parse("1,2,3", locale: germany))
         XCTAssertNil(MoneyInput.parse("abc", locale: us))
+        // The letter O for a zero: a typo, not twelve dollars.
+        XCTAssertNil(MoneyInput.parse("12OO", locale: us))
+        XCTAssertNil(MoneyInput.parse("1,2OO", locale: us))
+        XCTAssertNil(MoneyInput.parse("l200", locale: us))
     }
 }

@@ -10,11 +10,14 @@ enum GeocodingError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notFound(let address): "Couldn't find \"\(address)\" on the map."
-        case .offline: "No internet connection, so the address can't be looked up. Try again once you have signal."
+        case .offline: "Couldn't reach Apple Maps to look up the address. Check your connection, or wait a minute and try again."
         case .busy: "Apple Maps is busy. Wait a minute and try again."
         }
     }
 
+    /// `.network` also covers Apple throttling a burst of lookups, so
+    /// `.offline` is worded for either.
+    ///
     /// The geocoder's own errors read like "The operation couldn't be
     /// completed. (kCLErrorDomain error 2.)", which tells a driver nothing.
     static func from(_ error: Error, address: String) -> Error {

@@ -25,8 +25,21 @@ enum MoneyInput {
     /// Only digits and the locale's decimal separator count. Currency
     /// symbols, spaces and grouping separators are decoration, so "$2,400.50"
     /// in the US and "2.400,50 €" in Germany both read as 2400.5.
+    ///
+    /// A letter touching a digit is the exception: "12OO" with the letter O
+    /// is a typo for 1200, and skipping the letters would quietly save 12.
+    /// Letters standing apart, as in "USD 1200" or "CA$1200", still pass.
     static func parse(_ text: String, locale: Locale = .current) -> Double? {
         let decimalSeparator = locale.decimalSeparator ?? "."
+        let characters = Array(text)
+        func isNumeric(_ index: Int) -> Bool {
+            guard characters.indices.contains(index) else { return false }
+            let character = characters[index]
+            return character.isNumber || String(character) == decimalSeparator
+        }
+        for index in characters.indices where characters[index].isLetter {
+            if isNumeric(index - 1) || isNumeric(index + 1) { return nil }
+        }
         var normalized = ""
         for character in text {
             if let digit = character.wholeNumberValue, (0...9).contains(digit) {

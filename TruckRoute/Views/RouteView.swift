@@ -15,6 +15,10 @@ struct RouteView: View {
     private var costs: OperatingCosts { OperatingCosts(perMeter: costPerMeter) }
     @State private var planner = RoutePlanner()
     @State private var isChoosingHomeBase = false
+    /// The board the Route tab last planned by itself, so a plan that failed
+    /// isn't retried (and its alert shown again) on every visit. Changing
+    /// the loads or the yard lets it try again; Plan route always does.
+    @State private var autoPlannedSignature: Int?
 
     private var homeBase: Place? {
         places.first(where: \.isHomeBase)
@@ -75,7 +79,15 @@ struct RouteView: View {
                     // in an earlier launch, are reused, so this is usually
                     // immediate. After a failure the button stays for a retry.
                     .onAppear {
-                        if planner.errorMessage == nil { planRoute() }
+                        guard let homeBase, planner.errorMessage == nil else { return }
+                        let signature = RoutePlanner.signature(
+                            loads: loads,
+                            homeBase: homeBase,
+                            rules: followsDrivingRules ? .us : nil
+                        )
+                        guard signature != autoPlannedSignature else { return }
+                        autoPlannedSignature = signature
+                        planRoute()
                     }
                 }
             }
@@ -340,8 +352,8 @@ private struct RouteSummary: View {
             if route.emptyDistance > 0, let share = route.deadheadShare {
                 Text("\(Format.distance(route.loadedDistance, in: unit)) loaded · \(Format.distance(route.emptyDistance, in: unit)) empty (\(Format.percent(share)) deadhead)")
             }
-            if route.profit(costs) != nil {
-                Text("Costs \(Format.money(route.totalCosts(costs))), on every \(unit.singular) driven.")
+            if costs.isSet, route.profit(costs) != nil {
+                Text("Costs \(Format.money(route.totalCosts(costs))): \(Format.rate(costs.perUnit(unit), per: unit)) on every \(unit.singular) driven, plus each load's extras.")
                 if let emptyCost = route.emptyMilesCost(costs), emptyCost > 0 {
                     Text("Driving empty cost you \(Format.money(emptyCost)), the run home included.")
                 }

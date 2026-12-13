@@ -16,7 +16,8 @@
 					(ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
 						AND NOT (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url"))
 					OR (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text"
-						AND NOT (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.delimited-values-text"))
+						AND NOT (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.delimited-values-text")
+						AND NOT (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url"))
 				).@count &gt;= 1
 			).@count &gt;= 1</string>
 		</dict>

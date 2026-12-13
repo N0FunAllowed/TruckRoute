@@ -88,6 +88,8 @@ final class RoutePlanner {
             start = try await coordinateResolver.resolve(homeBase)
         } catch GeocodingError.offline {
             throw PlanningError.offline
+        } catch GeocodingError.busy {
+            throw GeocodingError.busy
         } catch {
             throw PlanningError.homeBaseNotFound(homeBase.displayName)
         }
@@ -426,7 +428,7 @@ enum PlanningError: LocalizedError {
         case .homeBaseNotFound(let name):
             "Couldn't find the address for \(name), your home base. Check it on the Addresses tab."
         case .offline:
-            "No internet connection. Planning needs Apple Maps to look up addresses and drive times; try again once you have signal."
+            "Couldn't reach Apple Maps, which planning needs for addresses and drive times. Check your connection, or wait a minute and try again."
         }
     }
 }

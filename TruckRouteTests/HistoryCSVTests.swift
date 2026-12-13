@@ -38,3 +38,9 @@ final class HistoryCSVTests: XCTestCase {
         XCTAssertTrue(line.hasPrefix("2026-12-07,\"'=HYPERLINK(\"\"x\"\")\",\"Acme, Inc.\",\"Line\nbreak\",,,,,,No,\"say \"\"hi\"\"\""))
     }
 }
+
+final class HistoryCSVGuardTests: XCTestCase {
+    func testLeadingTabIsNeutralised() {
+        XCTAssertTrue(HistoryCSV.field("\t=1+1").hasPrefix("'"))
+    }
+}

@@ -61,11 +61,13 @@ enum HistoryCSV {
         return String(format: "%.\(digits)f", locale: Locale(identifier: "en_US_POSIX"), value)
     }
 
-    private static func field(_ value: String) -> String {
+    static func field(_ value: String) -> String {
         var value = value
         // A cell starting with these runs as a formula in a spreadsheet; a
         // customer named "=HYPERLINK(...)" shouldn't get to do that.
-        if let first = value.first, "=+-@".contains(first), Double(value) == nil {
+        // A leading tab or carriage return is on OWASP's list too: some
+        // spreadsheets strip it and then run what follows.
+        if let first = value.unicodeScalars.first, "=+-@\t\r".unicodeScalars.contains(first), Double(value) == nil {
             value = "'" + value
         }
         // Scalars, not Characters: Swift treats "\r\n" as one Character, so
@@ -104,7 +106,9 @@ struct HistoryExport: Transferable {
             Data(HistoryCSV.text(for: export.rows, unit: export.unit).utf8)
         }
         .suggestedFileName { _ in
-            "TruckRoute Delivered Loads \(Date.now.formatted(.iso8601.year().month().day())).csv"
+            // Today where the driver is; ISO 8601 formatting alone uses UTC,
+            // which is already tomorrow on a US evening.
+            "TruckRoute Delivered Loads \(Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())).csv"
         }
     }
 }

@@ -41,8 +41,14 @@ struct PlaceFormView: View {
     /// The form as it opened, to tell whether Cancel would lose anything.
     @State private var original: [String]?
 
+    /// A pin moved on the map can change the spot without changing the
+    /// address text, so the coordinate counts too.
+    private var snapshot: [String] {
+        [name, address, notes, confirmed.map { "\($0.latitude),\($0.longitude)" } ?? ""]
+    }
+
     private var hasChanges: Bool {
-        original.map { $0 != [name, address, notes] } ?? false
+        original.map { $0 != snapshot } ?? false
     }
 
     var body: some View {
@@ -192,7 +198,7 @@ struct PlaceFormView: View {
     }
 
     private func loadExisting() {
-        defer { if original == nil { original = [name, address, notes] } }
+        defer { if original == nil { original = snapshot } }
         guard let place else { return }
         name = place.name
         // Setting address fires onChange, which would otherwise treat this
