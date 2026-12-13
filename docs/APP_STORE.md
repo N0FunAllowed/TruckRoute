@@ -14,7 +14,14 @@ into App Store Connect yet.
 - [ ] **Screenshots.** Required for 6.9" iPhone. The app also runs on iPad
       (`TARGETED_DEVICE_FAMILY = 1,2`), so 13" iPad screenshots are required
       too — or turn iPad off before submitting if it shouldn't ship there.
-      Suggested set, in order, with realistic sample loads:
+      Drafts are in `docs/screenshots/iphone-6.9/` (1320 × 2868, the size
+      App Store Connect asks for). They were taken on a 6.3" simulator and
+      scaled up about 9%, so they're a touch soft; retake them on an iPhone
+      Pro Max simulator before submitting if that matters. To reproduce: run
+      a Debug build with the launch argument `-TruckRouteDemoData YES`
+      (replaces the simulator's data with made-up sample loads), and
+      `xcrun simctl status_bar <device> override --time 9:41`.
+      The set, in order:
       1. Route tab — summary card and map
       2. Loads tab — a week of loads
       3. Route stop list with arrival times and driving-limit breaks
