@@ -162,3 +162,18 @@ Built from the comparison with similar apps (trucker load-profit and route tools
 - `LoadDraft` is now the plain-value form of a load. The load form builds one, and its schedule checks moved onto it (`LoadFormView.endsAfter` forwards there).
 - **Settings left the tab bar** for a gear on the Loads screen, keeping five tabs so iOS doesn't add a "More" tab. The owner chose this.
 - PR #8 and issue #7 were closed at the owner's request.
+
+## Update, 2026-12-12: release polish (PR #13)
+
+An overnight pass for a first App Store submission. Build 11 is on TestFlight; later commits are in the PR.
+
+- **First run:** the Loads tab's empty state is a "Plan your week" guide with Set home base / Add a load. `HomeBasePicker` (address picker → `Place.makeHomeBase`) is used from Settings, Loads and Route. Adding an address from any picker selects it and closes the picker.
+- **Unsaved edits:** `.cancelButton(hasChanges:)` (`Views/DiscardChanges.swift`) on the load, saved load and address forms: asks before discarding, blocks swipe-down while there are changes.
+- **Route remembers:** `LegStore` keeps measured drives in Caches/MeasuredLegs.json (14 days, ≤400 legs, ≤400 points each); `RoutePlanner.legCache` starts from it. The Route tab plans by itself when it has nothing on screen.
+- **Offline:** geocoder errors become `GeocodingError.offline/.notFound`; the first directions request that fails for want of a connection (`RoutePlanner.isOffline`) stops the rest of that plan from trying, and the Route tab shows a "No internet connection" banner.
+- **Route sheet PDF** redesigned: totals panel, stops grouped by day with a time column, page footer, no split stops.
+- **History → CSV** (`HistoryCSV`, formula-safe). The share extension's activation rule now excludes files and delimited text, so it doesn't offer itself for the CSV.
+- **Release files:** `PrivacyInfo.xcprivacy`, `docs/APP_STORE.md` (listing draft + owner to-do), `docs/PRIVACY.md`, draft screenshots in `docs/screenshots/iphone-6.9/`.
+- **Sample data:** Debug builds only, launch argument `-TruckRouteDemoData YES` (replaces the store). Not compiled into Release.
+
+Open questions for the owner are listed at the end of `docs/APP_STORE.md`: privacy/support URLs, price, and whether to ship iPad (enabled, untested; App Store Connect will also want iPad screenshots if it stays).
