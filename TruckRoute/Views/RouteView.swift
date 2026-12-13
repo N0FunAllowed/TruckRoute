@@ -68,6 +68,14 @@ struct RouteView: View {
                     } actions: {
                         Button("Plan route", action: planRoute)
                             .buttonStyle(.borderedProminent)
+                            .disabled(planner.isPlanning)
+                    }
+                    // Nothing on screen yet, so there's nothing to compare a
+                    // plan against: just make one. Legs measured before, even
+                    // in an earlier launch, are reused, so this is usually
+                    // immediate. After a failure the button stays for a retry.
+                    .onAppear {
+                        if planner.errorMessage == nil { planRoute() }
                     }
                 }
             }
@@ -190,49 +198,82 @@ private struct RouteStats: View {
     let route: PlannedRoute
     let unit: DistanceUnit
     let costs: OperatingCosts
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
-            GridRow {
-                StatTile(
-                    title: "Distance",
-                    value: Format.distance(route.totalDistance, in: unit),
-                    detail: route.emptyDistance > 0
-                        ? "\(Format.distance(route.emptyDistance, in: unit)) empty"
-                        : nil
-                )
-                StatTile(
-                    title: "Driving",
-                    value: Format.duration(route.totalTravelTime),
-                    detail: "\(route.workingStopCount) stop\(route.workingStopCount == 1 ? "" : "s")"
-                )
-            }
-            if let total = route.totalRate {
-                GridRow {
-                    StatTile(
-                        title: "Pays",
-                        value: Format.money(total),
-                        detail: route.rate(per: unit).map { Format.rate($0, per: unit) },
-                        tint: .green
-                    )
-                    if let profit = route.profit(costs) {
-                        StatTile(
-                            title: "You keep",
-                            value: Format.money(profit),
-                            detail: route.profit(per: unit, costs: costs).map { Format.rate($0, per: unit) },
-                            tint: profit >= 0 ? .green : .red
-                        )
-                    } else {
-                        StatTile(
-                            title: "You keep",
-                            value: "—",
-                            detail: "Set your cost per \(unit.abbreviation) in Settings"
-                        )
+        Group {
+            // Two columns of title-sized numbers don't fit at the largest
+            // text sizes; stacking keeps every word whole.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 14) {
+                    distance
+                    driving
+                    if route.totalRate != nil {
+                        pays
+                        keeps
+                    }
+                }
+            } else {
+                Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 14) {
+                    GridRow {
+                        distance
+                        driving
+                    }
+                    if route.totalRate != nil {
+                        GridRow {
+                            pays
+                            keeps
+                        }
                     }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var distance: some View {
+        StatTile(
+            title: "Distance",
+            value: Format.distance(route.totalDistance, in: unit),
+            detail: route.emptyDistance > 0
+                ? "\(Format.distance(route.emptyDistance, in: unit)) empty"
+                : nil
+        )
+    }
+
+    private var driving: some View {
+        StatTile(
+            title: "Driving",
+            value: Format.duration(route.totalTravelTime),
+            detail: "\(route.workingStopCount) stop\(route.workingStopCount == 1 ? "" : "s")"
+        )
+    }
+
+    private var pays: some View {
+        StatTile(
+            title: "Pays",
+            value: route.totalRate.map { Format.money($0) } ?? "—",
+            detail: route.rate(per: unit).map { Format.rate($0, per: unit) },
+            tint: .green
+        )
+    }
+
+    @ViewBuilder
+    private var keeps: some View {
+        if let profit = route.profit(costs) {
+            StatTile(
+                title: "You keep",
+                value: Format.money(profit),
+                detail: route.profit(per: unit, costs: costs).map { Format.rate($0, per: unit) },
+                tint: profit >= 0 ? .green : .red
+            )
+        } else {
+            StatTile(
+                title: "You keep",
+                value: "—",
+                detail: "Set your cost per \(unit.abbreviation) in Settings"
+            )
+        }
     }
 }
 
@@ -302,6 +343,8 @@ private struct RouteStopRow: View {
     let costs: OperatingCosts
     @AppStorage(NavigationApp.storageKey) private var navigationApp = NavigationApp.appleMaps
     @Environment(\.openURL) private var openURL
+    /// Grows with the text size so the stop number always fits inside it.
+    @ScaledMetric(relativeTo: .caption) private var badgeSize = 24.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -335,7 +378,7 @@ private struct RouteStopRow: View {
                 Text("\(index)")
                     .font(.caption.monospacedDigit().bold())
                     .foregroundStyle(.white)
-                    .frame(width: 24, height: 24)
+                    .frame(minWidth: badgeSize, minHeight: badgeSize)
                     .background(color, in: .circle)
 
                 VStack(alignment: .leading, spacing: 2) {

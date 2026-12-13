@@ -294,7 +294,16 @@ final class RoutePlanner {
 
     /// Shared by every planner in the app, so the load form's check reuses
     /// the drives the Route tab already measured instead of asking again.
-    private static var legCache: [String: MeasuredLeg] = [:]
+    /// Starts from what earlier launches measured (see `LegStore`), so
+    /// replanning an unchanged week after the app was closed is immediate
+    /// and asks MapKit for nothing.
+    private static var legCache: [String: MeasuredLeg] = LegStore.shared.load().mapValues {
+        MeasuredLeg(
+            travelTime: $0.travelTime,
+            distance: $0.distance,
+            polyline: MKPolyline(coordinates: $0.coordinates, count: $0.coordinates.count)
+        )
+    }
 
     private static func legKey(_ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D) -> String {
         // About a metre of precision: the same place geocodes to the same spot.
@@ -338,6 +347,11 @@ final class RoutePlanner {
                     polyline: route.polyline
                 )
                 Self.legCache[key] = leg
+                LegStore.shared.remember(key: key, leg: StoredLeg(
+                    travelTime: leg.travelTime,
+                    distance: leg.distance,
+                    polyline: leg.polyline
+                ))
                 return leg
             }
         }

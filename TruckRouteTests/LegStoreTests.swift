@@ -1,0 +1,60 @@
+import XCTest
+import CoreLocation
+@testable import TruckRoute
+
+final class LegStoreTests: XCTestCase {
+    private var url: URL!
+
+    override func setUp() {
+        url = FileManager.default.temporaryDirectory.appendingPathComponent("legs-\(UUID().uuidString).json")
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    func testALegSurvivesARelaunch() {
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let leg = StoredLeg(travelTime: 600, distance: 9_000, path: [37.33, -122.03, 37.42, -122.08], measuredAt: now)
+        let first = LegStore(url: url)
+        first.remember(key: "a>b", leg: leg)
+        first.flush()
+
+        let second = LegStore(url: url)
+        XCTAssertEqual(second.load(now: now.addingTimeInterval(3600))["a>b"], leg)
+        XCTAssertEqual(leg.coordinates.count, 2)
+        XCTAssertEqual(leg.coordinates[1].longitude, -122.08)
+    }
+
+    func testOldLegsAreMeasuredAgain() {
+        let then = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let first = LegStore(url: url)
+        first.remember(key: "a>b", leg: StoredLeg(travelTime: 1, distance: 1, path: [], measuredAt: then))
+        first.flush()
+
+        let later = then.addingTimeInterval(LegStore.maxAge + 60)
+        XCTAssertNil(LegStore(url: url).load(now: later)["a>b"])
+    }
+
+    func testAMissingOrDamagedFileIsJustEmpty() throws {
+        XCTAssertTrue(LegStore(url: url).load().isEmpty)
+        try Data("not json".utf8).write(to: url)
+        XCTAssertTrue(LegStore(url: url).load().isEmpty)
+    }
+
+    func testTheOldestGoFirstOnceItsFull() {
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let store = LegStore(url: url)
+        for index in 0...LegStore.maxEntries {
+            store.remember(key: "\(index)", leg: StoredLeg(
+                travelTime: 1, distance: 1, path: [],
+                measuredAt: start.addingTimeInterval(Double(index))
+            ))
+        }
+        store.flush()
+        let kept = LegStore(url: url).load(now: start)
+        XCTAssertEqual(kept.count, LegStore.maxEntries)
+        XCTAssertNil(kept["0"])
+        XCTAssertNotNil(kept["\(LegStore.maxEntries)"])
+    }
+}

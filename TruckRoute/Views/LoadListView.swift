@@ -15,6 +15,7 @@ struct LoadListView: View {
     @State private var isChoosingHomeBase = false
     /// The load just kept in the Saved tab, for a short confirmation.
     @State private var justSaved: Load?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var visibleLoads: [Load] {
         showDelivered ? loads : loads.filter { !$0.isDelivered }
@@ -115,7 +116,9 @@ struct LoadListView: View {
         List {
             if let outstandingTotal {
                 Section {
-                    HStack {
+                    (typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                        : AnyLayout(HStackLayout())) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Still to deliver")
                                 .font(.subheadline.weight(.semibold))
@@ -123,7 +126,7 @@ struct LoadListView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        Spacer()
+                        Spacer(minLength: 0)
                         Text(Format.money(outstandingTotal))
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(.green)
