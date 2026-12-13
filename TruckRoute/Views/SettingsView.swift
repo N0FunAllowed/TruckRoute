@@ -53,9 +53,7 @@ struct SettingsView: View {
                 Section {
                     HStack {
                         Text("Cost per \(unit.abbreviation)")
-                        TextField("Not set", text: $costText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
+                        MoneyField(symbol: currencySymbol, placeholder: "Not set", text: $costText)
                     }
                     if let costError {
                         Label(costError, systemImage: "exclamationmark.triangle.fill")
@@ -63,9 +61,7 @@ struct SettingsView: View {
                     }
                     DisclosureGroup("Work it out from fuel") {
                         LabeledContent(unit == .miles ? "Fuel per gallon" : "Fuel per litre") {
-                            TextField("0.00", text: $fuelPriceText)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
+                            MoneyField(symbol: currencySymbol, placeholder: "0.00", text: $fuelPriceText)
                         }
                         LabeledContent(unit == .miles ? "Miles per gallon" : "Litres per 100 km") {
                             TextField(unit == .miles ? "6.5" : "36", text: $economyText)
@@ -73,9 +69,7 @@ struct SettingsView: View {
                                 .multilineTextAlignment(.trailing)
                         }
                         LabeledContent("Other costs per \(unit.abbreviation)") {
-                            TextField("0.00", text: $otherCostText)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
+                            MoneyField(symbol: currencySymbol, placeholder: "0.00", text: $otherCostText)
                         }
                         if let calculatedCost {
                             Button("Use \(Format.rate(calculatedCost, per: unit))") {
@@ -176,11 +170,44 @@ struct SettingsView: View {
         }
     }
 
+    private var currencySymbol: String {
+        Currency.symbol(for: currencySelection.wrappedValue)
+    }
+
     /// Shows the region's currency as selected until one is actually chosen.
     private var currencySelection: Binding<String> {
         Binding(
             get: { currencyCode.isEmpty ? Currency.regionDefault : currencyCode },
             set: { currencyCode = $0 }
         )
+    }
+}
+
+/// A right-aligned amount with the currency symbol in front of it, so "1.85"
+/// reads as money rather than a bare number.
+private struct MoneyField: View {
+    let symbol: String
+    let placeholder: String
+    @Binding var text: String
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Spacer(minLength: 0)
+            if !text.isEmpty {
+                Text(symbol)
+            }
+            // Sized to what's typed, so the symbol sits right against it; the
+            // placeholder only counts while there's nothing typed.
+            TextField(text.isEmpty ? placeholder : "", text: $text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .fixedSize()
+                .focused($isFocused)
+        }
+        // The field is only as wide as its text; the space beside it starts
+        // editing too, as a full-width field would.
+        .contentShape(Rectangle())
+        .onTapGesture { isFocused = true }
     }
 }
