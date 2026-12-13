@@ -238,7 +238,9 @@ private struct LoadRow: View {
                 }
             }
             Label(load.pickup?.displayName ?? "No pickup set", systemImage: "arrow.up.circle")
+                .accessibilityLabel(load.pickup.map { "Pick up at \($0.displayName)" } ?? "No pickup set")
             Label(load.dropoff?.displayName ?? "No drop-off set", systemImage: "arrow.down.circle")
+                .accessibilityLabel(load.dropoff.map { "Drop off at \($0.displayName)" } ?? "No drop-off set")
             HStack(spacing: 6) {
                 Text(timing)
                 if let rate = load.rate, load.reference.isEmpty {

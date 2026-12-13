@@ -129,7 +129,9 @@ private struct SavedLoadRow: View {
                 }
             }
             Label(saved.pickup?.displayName ?? "No pickup set", systemImage: "arrow.up.circle")
+                .accessibilityLabel(saved.pickup.map { "Pick up at \($0.displayName)" } ?? "No pickup set")
             Label(saved.dropoff?.displayName ?? "No drop-off set", systemImage: "arrow.down.circle")
+                .accessibilityLabel(saved.dropoff.map { "Drop off at \($0.displayName)" } ?? "No drop-off set")
             HStack(spacing: 6) {
                 Text(saved.scheduleSummary)
                 if let rate = saved.rate, saved.title == nil {
