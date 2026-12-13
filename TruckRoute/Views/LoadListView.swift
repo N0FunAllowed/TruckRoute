@@ -137,7 +137,7 @@ struct LoadListView: View {
             }
 
             ForEach(groupedByDay, id: \.day) { group in
-                Section(Format.dayHeading(group.day)) {
+                Section {
                     ForEach(group.loads) { load in
                         Button {
                             editing = load
@@ -186,6 +186,15 @@ struct LoadListView: View {
                                 pendingDeletion = load
                             }
                         }
+                    }
+                } header: {
+                    Text(Format.dayHeading(group.day))
+                } footer: {
+                    // A day gone by with loads still on it is usually loads
+                    // that were run and never marked.
+                    if group.day < Calendar.current.startOfDay(for: .now),
+                       group.loads.contains(where: { !$0.isDelivered }) {
+                        Text("Already delivered? Swipe right, or touch and hold, to mark it.")
                     }
                 }
             }

@@ -57,6 +57,9 @@ enum DemoData {
             context.insert(new)
         }
 
+        // Run yesterday and not marked yet.
+        load("Summit Logistics", rockRiver, prairie, pickup: at(-1, 9), deliverBy: at(-1, 15), rate: 390)
+
         // This week, still to run.
         load("Heartland Brokerage", prairie, badger, pickup: at(0, 7), closes: at(0, 9), deliverBy: at(0, 14), rate: 520)
         load("Great Lakes Freight", badger, lakeshore, pickup: at(0, 15), deliverBy: at(0, 20), rate: 610, extra: 24)

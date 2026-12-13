@@ -76,8 +76,10 @@ struct SavedLoadFormView: View {
                 Section {
                     TextField("Name, like \"Tuesday dairy run\"", text: $name)
                         .textInputAutocapitalization(.sentences)
+                    TextField("Customer or reference", text: $reference)
+                        .textInputAutocapitalization(.words)
                 } footer: {
-                    Text("Leave it blank to go by the places.")
+                    Text("Leave the name blank to go by the customer or the places.")
                 }
 
                 Section("Route") {
@@ -145,10 +147,8 @@ struct SavedLoadFormView: View {
                     }
                 }
 
-                Section("Details") {
-                    TextField("Reference or customer", text: $reference)
-                        .textInputAutocapitalization(.words)
-                    TextField("Notes", text: $notes, axis: .vertical)
+                Section("Notes") {
+                    TextField("Contact, dock instructions, anything else", text: $notes, axis: .vertical)
                         .lineLimit(3...)
                 }
             }

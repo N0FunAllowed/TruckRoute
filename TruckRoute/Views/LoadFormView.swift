@@ -101,6 +101,13 @@ struct LoadFormView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    TextField("Customer or reference", text: $reference)
+                        .textInputAutocapitalization(.words)
+                } footer: {
+                    Text("History adds up pay by customer, using this.")
+                }
+
                 Section("Route") {
                     NavigationLink {
                         PlacePicker(title: "Pick Up At", selection: $pickup)
@@ -185,10 +192,8 @@ struct LoadFormView: View {
 
                 LoadCheckSection(candidate: candidate, editing: load)
 
-                Section("Details") {
-                    TextField("Reference or customer", text: $reference)
-                        .textInputAutocapitalization(.words)
-                    TextField("Notes", text: $notes, axis: .vertical)
+                Section("Notes") {
+                    TextField("Load number, contact, anything else", text: $notes, axis: .vertical)
                         .lineLimit(3...)
                 }
 
