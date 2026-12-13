@@ -57,3 +57,18 @@ final class HomeBaseTests: XCTestCase {
         XCTAssertFalse(yard.isHomeBase)
     }
 }
+
+final class DayHeadingTests: XCTestCase {
+    func testTodayAndTomorrowAreNamedAndOtherDaysAreNot() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Chicago")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 23, minute: 30))!
+        let today = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
+        let later = calendar.date(byAdding: .day, value: 2, to: today)!
+
+        XCTAssertTrue(Format.dayHeading(today, now: now, calendar: calendar).hasPrefix("Today · "))
+        XCTAssertTrue(Format.dayHeading(tomorrow, now: now, calendar: calendar).hasPrefix("Tomorrow · "))
+        XCTAssertEqual(Format.dayHeading(later, now: now, calendar: calendar), Format.day(later))
+    }
+}

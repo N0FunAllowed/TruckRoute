@@ -93,6 +93,7 @@ private struct PlaceRow: View {
                     Image(systemName: "house.fill")
                         .font(.caption)
                         .foregroundStyle(.tint)
+                        .accessibilityLabel("Home base")
                 }
             }
             Text(place.address)
