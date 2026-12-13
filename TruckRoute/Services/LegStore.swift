@@ -17,15 +17,34 @@ struct StoredLeg: Codable, Equatable {
         self.measuredAt = measuredAt
     }
 
+    /// Most points a leg keeps on disk. A long drive comes back from MapKit
+    /// with thousands; a few hundred still draw it faithfully on the route
+    /// map, and keep the whole file to a few megabytes at most.
+    static let maxPoints = 400
+
     init(travelTime: TimeInterval, distance: CLLocationDistance, polyline: MKPolyline, measuredAt: Date = .now) {
         var coordinates = [CLLocationCoordinate2D](repeating: CLLocationCoordinate2D(), count: polyline.pointCount)
         polyline.getCoordinates(&coordinates, range: NSRange(location: 0, length: polyline.pointCount))
         self.init(
             travelTime: travelTime,
             distance: distance,
-            path: coordinates.flatMap { [$0.latitude, $0.longitude] },
+            path: Self.thinned(coordinates).flatMap { [Self.rounded($0.latitude), Self.rounded($0.longitude)] },
             measuredAt: measuredAt
         )
+    }
+
+    /// Every nth point, so at most `maxPoints`, always keeping both ends.
+    static func thinned(_ points: [CLLocationCoordinate2D]) -> [CLLocationCoordinate2D] {
+        guard points.count > maxPoints else { return points }
+        let step = Int((Double(points.count - 1) / Double(maxPoints - 1)).rounded(.up))
+        var kept = stride(from: 0, to: points.count - 1, by: step).map { points[$0] }
+        kept.append(points[points.count - 1])
+        return kept
+    }
+
+    /// About a metre: plenty for drawing, and far shorter written out.
+    private static func rounded(_ degrees: Double) -> Double {
+        (degrees * 100_000).rounded() / 100_000
     }
 
     var coordinates: [CLLocationCoordinate2D] {

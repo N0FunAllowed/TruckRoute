@@ -58,3 +58,18 @@ final class LegStoreTests: XCTestCase {
         XCTAssertNotNil(kept["\(LegStore.maxEntries)"])
     }
 }
+
+final class LegThinningTests: XCTestCase {
+    func testLongPathsAreThinnedKeepingBothEnds() {
+        let points = (0..<5_000).map { CLLocationCoordinate2D(latitude: Double($0) / 1_000, longitude: 0) }
+        let thinned = StoredLeg.thinned(points)
+        XCTAssertLessThanOrEqual(thinned.count, StoredLeg.maxPoints)
+        XCTAssertEqual(thinned.first?.latitude, 0)
+        XCTAssertEqual(thinned.last?.latitude, 4.999)
+    }
+
+    func testShortPathsAreLeftAlone() {
+        let points = (0..<10).map { CLLocationCoordinate2D(latitude: Double($0), longitude: 1) }
+        XCTAssertEqual(StoredLeg.thinned(points).count, 10)
+    }
+}
