@@ -72,7 +72,7 @@ struct PlacePicker: View {
                                 .foregroundStyle(Color.secondary)
                         }
                         Spacer()
-                        if selection === place {
+                        if place.isSame(as: selection) {
                             Image(systemName: "checkmark")
                                 .fontWeight(.semibold)
                                 .foregroundStyle(.tint)
@@ -81,7 +81,7 @@ struct PlacePicker: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(selection === place ? .isSelected : [])
+                .accessibilityAddTraits(place.isSame(as: selection) ? .isSelected : [])
             }
         }
         .navigationTitle(title)

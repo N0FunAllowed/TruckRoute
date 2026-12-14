@@ -13,11 +13,25 @@ struct TruckRouteApp: App {
     private let container: Result<ModelContainer, Error>
 
     init() {
-        container = Result { try ModelContainer(for: Load.self, Place.self, SavedLoad.self) }
+        container = Result { try Self.makeContainer(iCloud: SyncSettings.isICloudEnabled) }
         // Reading measured drives from disk can be a few megabytes of JSON.
         // Doing it now, off the main thread, means the first plan doesn't
         // freeze the screen while it decodes.
         Task.detached(priority: .utility) { _ = LegStore.shared.load() }
+    }
+
+    /// The store, synced through the owner's private iCloud database when
+    /// sync is on. If iCloud can't be set up — an older store it won't
+    /// mirror, say — the same file opens without it rather than not at all:
+    /// the loads are on the phone either way.
+    static func makeContainer(iCloud: Bool) throws -> ModelContainer {
+        let schema = Schema([Load.self, Place.self, SavedLoad.self, LoadDocument.self])
+        if iCloud {
+            if let synced = try? ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)) {
+                return synced
+            }
+        }
+        return try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: .none))
     }
 
     var body: some Scene {
@@ -55,32 +69,38 @@ struct StoreUnavailableView: View {
 }
 
 struct ContentView: View {
-    enum Tab: Hashable { case loads, saved, route, history, addresses }
-
-    @State private var tab: Tab = .loads
+    @State private var navigation = AppNavigation.shared
+    @State private var planner = RoutePlanner()
     @State private var incoming: IncomingPlace?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        TabView(selection: $tab) {
+        TabView(selection: $navigation.tab) {
+            TodayView()
+                .tabItem { Label("Today", systemImage: "steeringwheel") }
+                .tag(AppNavigation.Tab.today)
             LoadListView()
                 .tabItem { Label("Loads", systemImage: "shippingbox") }
-                .tag(Tab.loads)
-            SavedLoadsView { tab = .loads }
-                .tabItem { Label("Saved", systemImage: "star") }
-                .tag(Tab.saved)
+                .tag(AppNavigation.Tab.loads)
             RouteView()
                 .tabItem { Label("Route", systemImage: "map") }
-                .tag(Tab.route)
+                .tag(AppNavigation.Tab.route)
             HistoryView()
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-                .tag(Tab.history)
+                .tag(AppNavigation.Tab.history)
             PlaceListView()
                 .tabItem { Label("Addresses", systemImage: "book.closed") }
-                .tag(Tab.addresses)
+                .tag(AppNavigation.Tab.addresses)
         }
-        // The share extension opens the app with the place in the link.
+        .background { TripSyncer() }
+        .environment(planner)
+        // The share extension opens the app with the place in the link; the
+        // widgets and Lock Screen open it at Today.
         .onOpenURL { url in
+            if url.scheme == SharedPlace.urlScheme, url.host == "today" {
+                navigation.tab = .today
+                return
+            }
             guard let shared = SharedPlace(openURL: url) else { return }
             receive(shared)
         }
@@ -96,8 +116,95 @@ struct ContentView: View {
 
     private func receive(_ shared: SharedPlace) {
         guard incoming?.place != shared else { return }
-        tab = .addresses
+        navigation.tab = .addresses
         incoming = IncomingPlace(place: shared)
+    }
+}
+
+/// Keeps widgets, the Lock Screen and reminders in step with the trip, and
+/// plans the board when the app opens so they have something to show. A
+/// view of its own, with its own queries, so the tabs don't all redraw
+/// whenever a load changes.
+private struct TripSyncer: View {
+    @Environment(RoutePlanner.self) private var planner
+    @Environment(\.scenePhase) private var scenePhase
+    @Query private var allLoads: [Load]
+    @Query(filter: #Predicate<Place> { $0.isHomeBase }) private var homeBases: [Place]
+    @AppStorage(TripFinish.key) private var finishedAt = 0.0
+    @AppStorage(DetentionPolicy.freeHoursKey) private var freeHours = DetentionPolicy.defaultFreeHours
+    @AppStorage(ReminderSettings.enabledKey) private var remindersEnabled = true
+    @AppStorage(ReminderSettings.leadMinutesKey) private var leadMinutes = ReminderSettings.defaultLeadMinutes
+    @AppStorage(LiveTrip.enabledKey) private var liveActivityEnabled = true
+    @State private var now = Date.now
+    @State private var hasPlannedAtLaunch = false
+
+    private var trip: TripState? {
+        planner.route.map {
+            TripProgress.state(
+                route: $0,
+                progress: LoadProgress.lookup(allLoads),
+                finishedAt: finishedAt > 0 ? Date(timeIntervalSince1970: finishedAt) : nil
+            )
+        }
+    }
+
+    /// Everything the outside world shows, so a change to any of it syncs.
+    private struct Fingerprint: Equatable {
+        var snapshot: TripSnapshot
+        var settings: Settings
+        var plan: Int?
+    }
+
+    private struct Settings: Hashable {
+        var reminders: Bool
+        var lead: Int
+        var liveActivity: Bool
+        var freeHours: Double
+    }
+
+    private var settings: Settings {
+        Settings(reminders: remindersEnabled, lead: leadMinutes, liveActivity: liveActivityEnabled, freeHours: freeHours)
+    }
+
+    private var fingerprint: Fingerprint {
+        Fingerprint(
+            snapshot: TripSnapshot.make(trip: trip, now: now, policy: DetentionPolicy.current()),
+            settings: settings,
+            plan: planner.plannedSignature
+        )
+    }
+
+    var body: some View {
+        Color.clear
+            .onChange(of: fingerprint, initial: true) { sync() }
+            .task {
+                // Once a minute, so a stop that's slipping turns late on the
+                // Lock Screen without the app being opened.
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(60))
+                    now = .now
+                }
+            }
+            .task(id: homeBases.first.map(ObjectIdentifier.init)) { await planAtLaunch() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { now = .now }
+            }
+    }
+
+    private func sync() {
+        TripSync.shared.invalidateIfSettingsChanged(settings)
+        TripSync.shared.update(trip: trip, now: now)
+    }
+
+    /// Plans what's on the board as soon as the app opens, so Today and the
+    /// widgets don't wait for a visit to the Route tab. Measured legs are
+    /// kept between launches, so this rarely asks Apple Maps for anything.
+    private func planAtLaunch() async {
+        guard !hasPlannedAtLaunch, planner.route == nil, !planner.isPlanning,
+              let homeBase = homeBases.first,
+              allLoads.contains(where: { !$0.isDelivered }) else { return }
+        hasPlannedAtLaunch = true
+        await planner.planBoard(allLoads, from: homeBase)
     }
 }
 

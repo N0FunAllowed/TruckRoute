@@ -5,6 +5,8 @@ import SwiftData
 struct SavedLoadsView: View {
     /// Called after loads are added, so the app can show them.
     var onAdded: () -> Void = {}
+    /// Shown as a sheet from the Loads tab, so it needs its own way out.
+    var showsDoneButton = false
 
     @Environment(\.modelContext) private var context
     @Query private var saved: [SavedLoad]
@@ -41,6 +43,11 @@ struct SavedLoadsView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add saved load", systemImage: "plus") { isAdding = true }
+                }
+                if showsDoneButton {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done", action: onAdded)
+                    }
                 }
             }
             .sheet(isPresented: $isAdding) {
@@ -172,7 +179,7 @@ private struct AddSavedLoadSheet: View {
     private var alreadyThere: [Date] {
         drafts.filter { draft in
             loads.contains {
-                $0.pickup === draft.pickup && $0.dropoff === draft.dropoff
+                draft.pickup?.isSame(as: $0.pickup) == true && draft.dropoff?.isSame(as: $0.dropoff) == true
                     && abs($0.pickupDate.timeIntervalSince(draft.pickupDate)) < 60
             }
         }

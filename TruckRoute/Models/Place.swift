@@ -7,14 +7,27 @@ import SwiftData
 /// coordinate is reused by every load that touches it.
 @Model
 final class Place {
-    var name: String
-    var address: String
-    var notes: String
+    var name: String = ""
+    var address: String = ""
+    var notes: String = ""
     /// Exactly one place is the yard every route starts from.
-    var isHomeBase: Bool
+    var isHomeBase: Bool = false
 
-    var latitude: Double?
-    var longitude: Double?
+    var latitude: Double? = nil
+    var longitude: Double? = nil
+
+    // The other ends of the loads' and saved loads' links to this place.
+    // Nothing reads them; iCloud sync needs every relationship to have an
+    // inverse, and with two links from each model to a place SwiftData
+    // can't work out which is which unless told.
+    @Relationship(deleteRule: .nullify, inverse: \Load.pickup)
+    var pickupLoads: [Load]? = []
+    @Relationship(deleteRule: .nullify, inverse: \Load.dropoff)
+    var dropoffLoads: [Load]? = []
+    @Relationship(deleteRule: .nullify, inverse: \SavedLoad.pickup)
+    var savedPickups: [SavedLoad]? = []
+    @Relationship(deleteRule: .nullify, inverse: \SavedLoad.dropoff)
+    var savedDropoffs: [SavedLoad]? = []
 
     init(
         name: String = "",
@@ -45,15 +58,23 @@ final class Place {
 
     /// Makes `place` the one home base, clearing the flag from every other.
     static func makeHomeBase(_ place: Place, among places: [Place]) {
-        for other in places where other !== place && other.isHomeBase {
+        for other in places where !other.isSame(as: place) && other.isHomeBase {
             other.isHomeBase = false
         }
         place.isHomeBase = true
     }
 
+    /// Whether `other` is this same address-book entry. By stored ID rather
+    /// than by object: a place reached through a load's `pickup` can come
+    /// back as a fresh object each time it's read.
+    func isSame(as other: Place?) -> Bool {
+        guard let other else { return false }
+        return self === other || persistentModelID == other.persistentModelID
+    }
+
     /// How many of `loads` would be left without an address if this one went.
     func loadsInUse(among loads: [Load]) -> Int {
-        loads.filter { $0.pickup === self || $0.dropoff === self }.count
+        loads.filter { isSame(as: $0.pickup) || isSame(as: $0.dropoff) }.count
     }
 
     /// What deleting this address would actually cost, in a sentence fit to put
@@ -71,7 +92,7 @@ final class Place {
         if count > 0 {
             warnings.append("\(count) load\(count == 1 ? "" : "s") use this address and will be left without one.")
         }
-        let savedCount = saved.filter { $0.pickup === self || $0.dropoff === self }.count
+        let savedCount = saved.filter { isSame(as: $0.pickup) || isSame(as: $0.dropoff) }.count
         if savedCount > 0 {
             warnings.append("\(savedCount) saved load\(savedCount == 1 ? "" : "s") use it too.")
         }

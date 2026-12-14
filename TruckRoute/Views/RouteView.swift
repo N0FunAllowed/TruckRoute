@@ -13,7 +13,7 @@ struct RouteView: View {
     @AppStorage(DrivingRules.storageKey) private var followsDrivingRules = true
 
     private var costs: OperatingCosts { OperatingCosts(perMeter: costPerMeter) }
-    @State private var planner = RoutePlanner()
+    @Environment(RoutePlanner.self) private var planner
     @State private var isChoosingHomeBase = false
     @State private var isShowingSettings = false
     /// The board the Route tab last planned by itself, so a plan that failed
@@ -35,14 +35,14 @@ struct RouteView: View {
     /// on screen — it's still the last honest answer, and throwing it away
     /// mid-week would be worse — but it stops presenting itself as current.
     private var isStale: Bool {
-        guard let planned = planner.plannedSignature, let homeBase else { return false }
+        guard let homeBase else { return false }
         // The stored setting is passed in rather than read inside signature()
         // so this view depends on it and redraws the moment it's toggled.
-        return planned != RoutePlanner.signature(
-            loads: loads,
-            homeBase: homeBase,
-            rules: followsDrivingRules ? .us : nil
-        )
+        return planner.isStale(allLoads: allLoads, homeBase: homeBase, rules: followsDrivingRules ? .us : nil)
+    }
+
+    private var trip: TripState? {
+        planner.route.map { TripProgress.state(route: $0, progress: LoadProgress.lookup(allLoads), finishedAt: TripFinish.date) }
     }
 
     var body: some View {
@@ -57,7 +57,7 @@ struct RouteView: View {
                         Button("Set home base") { isChoosingHomeBase = true }
                             .buttonStyle(.borderedProminent)
                     }
-                } else if loads.isEmpty {
+                } else if loads.isEmpty && planner.route?.stops.isEmpty != false {
                     ContentUnavailableView(
                         "Nothing to route",
                         systemImage: "map",
@@ -197,8 +197,9 @@ struct RouteView: View {
             }
 
             Section {
+                let phases = Dictionary(uniqueKeysWithValues: (trip?.stops ?? []).map { ($0.routeIndex, $0.phase) })
                 ForEach(Array(route.stops.enumerated()), id: \.element.id) { index, stop in
-                    RouteStopRow(index: index, stop: stop, unit: unit, costs: costs)
+                    RouteStopRow(index: index, stop: stop, unit: unit, costs: costs, phase: phases[index])
                 }
             } header: {
                 Text("\(route.workingStopCount) stop\(route.workingStopCount == 1 ? "" : "s")")
@@ -223,15 +224,8 @@ struct RouteView: View {
 
     private func planRoute() {
         guard let homeBase else { return }
-        let planned = loads
-        Task {
-            await planner.plan(loads: planned, from: homeBase)
-            // Only from a plan that just succeeded: after a failure the route
-            // on screen is the previous one, and its miles may be stale.
-            if planner.errorMessage == nil, let route = planner.route {
-                Load.recordMiles(from: route, onto: planned)
-            }
-        }
+        let all = allLoads
+        Task { await planner.planBoard(all, from: homeBase) }
     }
 }
 
@@ -388,6 +382,8 @@ private struct RouteStopRow: View {
     let stop: RouteStop
     let unit: DistanceUnit
     let costs: OperatingCosts
+    /// How far the trip has got with this stop, from the Today tab.
+    var phase: StopPhase? = nil
     @AppStorage(NavigationApp.storageKey) private var navigationApp = NavigationApp.appleMaps
     @Environment(\.openURL) private var openURL
     /// Grows with the text size so the stop number always fits inside it.
@@ -422,17 +418,26 @@ private struct RouteStopRow: View {
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("\(index)")
-                    .font(.caption.monospacedDigit().bold())
-                    .foregroundStyle(.white)
-                    .frame(minWidth: badgeSize, minHeight: badgeSize)
-                    .background(stop.kind.color, in: .circle)
+                Group {
+                    if phase?.isDone == true {
+                        Image(systemName: "checkmark")
+                            .font(.caption.bold())
+                    } else {
+                        Text("\(index)")
+                            .font(.caption.monospacedDigit().bold())
+                    }
+                }
+                .foregroundStyle(.white)
+                .frame(minWidth: badgeSize, minHeight: badgeSize)
+                .background(phase?.isDone == true ? Color.secondary : stop.kind.color, in: .circle)
+                .accessibilityLabel(phase?.isDone == true ? "Stop \(index), done" : "Stop \(index)")
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(stop.kind.label)\(stop.loadReference.map { " · \($0)" } ?? "")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Text(stop.placeName).font(.subheadline.bold())
+                        .strikethrough(phase?.isDone == true, color: .secondary)
                     Text(stop.address)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -499,14 +504,10 @@ private struct RouteStopRow: View {
     }
 
     private func openInMaps() {
-        if let url = navigationApp.directionsURL(to: stop.coordinate) {
-            openURL(url)
-            return
-        }
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: stop.coordinate))
-        item.name = stop.placeName.isEmpty ? stop.address : stop.placeName
-        item.openInMaps(launchOptions: [
-            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving
-        ])
+        navigationApp.openDirections(
+            to: stop.coordinate,
+            name: stop.placeName.isEmpty ? stop.address : stop.placeName,
+            openURL: openURL
+        )
     }
 }

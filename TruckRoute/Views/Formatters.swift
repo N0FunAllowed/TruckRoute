@@ -62,6 +62,15 @@ enum Format {
         amount.formatted(.currency(code: currency).precision(.fractionLength(0)).locale(locale))
     }
 
+    /// To the cent, for an invoice.
+    static func exactMoney(
+        _ amount: Double,
+        currency: String = Currency.current,
+        locale: Locale = .current
+    ) -> String {
+        amount.formatted(.currency(code: currency).precision(.fractionLength(2)).locale(locale))
+    }
+
     static func rate(
         _ amount: Double,
         per unit: DistanceUnit,

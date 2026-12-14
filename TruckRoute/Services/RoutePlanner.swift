@@ -18,6 +18,10 @@ final class RoutePlanner {
     /// the Route tab can tell when what's on screen no longer matches the
     /// board. Nil when nothing has been planned yet.
     private(set) var plannedSignature: Int?
+    /// The loads the current route was planned with. A load on it that's
+    /// since been delivered is still part of the plan, not a change to it:
+    /// see `boardLoads(from:)`.
+    private(set) var plannedLoadIDs: Set<ObjectIdentifier> = []
 
     private let coordinateResolver: LoadCoordinateResolver
 
@@ -51,15 +55,18 @@ final class RoutePlanner {
         // route as current, hiding the stale warning on a route that no longer
         // matched the board.
         let signature = Self.signature(loads: loads, homeBase: homeBase)
+        let ids = Set(loads.map(ObjectIdentifier.init))
 
         guard !loads.isEmpty else {
             route = PlannedRoute()
             plannedSignature = signature
+            plannedLoadIDs = ids
             return
         }
 
         do {
             _ = try await build(loads.map(PlanLoad.init), from: homeBase, publishing: true, signature: signature)
+            plannedLoadIDs = ids
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -165,6 +172,7 @@ final class RoutePlanner {
                     deadline: entry.load.pickupWindowEnd,
                     serviceDurationMinutes: entry.load.serviceDurationMinutes
                 ))
+                stops[stops.count - 1].loadID = entry.load.loadID
                 stops.append(RouteStop(
                     kind: .dropoff,
                     placeName: entry.load.dropoff?.displayName ?? "",
@@ -209,7 +217,34 @@ final class RoutePlanner {
     func clear() {
         route = nil
         plannedSignature = nil
+        plannedLoadIDs = []
         errorMessage = nil
+    }
+
+    /// Plans what's still on the board and, once it's measured, writes each
+    /// load's miles onto it. What the Today and Route tabs run.
+    func planBoard(_ allLoads: [Load], from homeBase: Place) async {
+        let planned = allLoads.filter { !$0.isDelivered }
+        await plan(loads: planned, from: homeBase)
+        // Only from a plan that just succeeded: after a failure the route
+        // on screen is the previous one, and its miles may be stale.
+        if errorMessage == nil, let route {
+            Load.recordMiles(from: route, onto: planned)
+        }
+    }
+
+    /// The loads a plan of the board would cover now: everything not yet
+    /// delivered, plus anything delivered since the current route was
+    /// planned. Delivering a load on the route is working through the plan,
+    /// not changing it, so it mustn't make the route look stale.
+    func boardLoads(from allLoads: [Load]) -> [Load] {
+        allLoads.filter { !$0.isDelivered || plannedLoadIDs.contains(ObjectIdentifier($0)) }
+    }
+
+    /// The board has moved on since the route was planned.
+    func isStale(allLoads: [Load], homeBase: Place, rules: DrivingRules?) -> Bool {
+        guard let plannedSignature else { return false }
+        return plannedSignature != Self.signature(loads: boardLoads(from: allLoads), homeBase: homeBase, rules: rules)
     }
 
     func dismissError() {
@@ -219,21 +254,30 @@ final class RoutePlanner {
     /// A fingerprint of everything a plan depends on.
     ///
     /// Compared against `plannedSignature` to spot a route that's gone stale:
-    /// editing a load's times, swapping an address, marking one delivered or
-    /// adding a new one all leave the old plan on screen looking authoritative
-    /// when it no longer describes the week.
+    /// editing a load's times, swapping an address or adding a new one all
+    /// leave the old plan on screen looking authoritative when it no longer
+    /// describes the week. Delivery isn't part of it: which loads are on the
+    /// board is decided by `boardLoads(from:)`, and a load delivered off the
+    /// route is just progress through it.
     ///
     /// Per-load hashes are sorted before being combined so the result doesn't
     /// depend on the order the query happened to return. It's only ever
     /// compared with another value from the same process, which is all
     /// `Hasher` guarantees.
     ///
-    /// Models are identified by object, not `persistentModelID`: a load that
+    /// Loads are identified by object, not `persistentModelID`: a load that
     /// hasn't been saved yet carries a temporary ID that changes when SwiftData
     /// autosaves, which it often does mid-plan. Hashing that ID made the very
-    /// first plan after adding a load report itself stale. One model context
-    /// hands back the same instance for a given row, so object identity is
-    /// stable for as long as the comparison needs it.
+    /// first plan after adding a load report itself stale. Every screen that
+    /// asks holds the loads in a query, so the context hands back the same
+    /// instance for a given row for as long as the comparison needs it.
+    ///
+    /// Places are identified by what's in them instead. A place reached only
+    /// through a load's `pickup` isn't held by anything, and SwiftData hands
+    /// back a fresh object for it on each read, so its identity drifted and
+    /// the route on the Today tab called itself stale a moment after it was
+    /// planned. Two places with the same name and address route the same
+    /// anyway.
     /// `rules` is part of it because turning driving-hour limits on or off
     /// changes every arrival time, so a route planned the other way is stale.
     static func signature(loads: [Load], homeBase: Place, rules: DrivingRules? = DrivingRules.current()) -> Int {
@@ -241,8 +285,8 @@ final class RoutePlanner {
         for load in loads {
             var hasher = Hasher()
             hasher.combine(ObjectIdentifier(load))
-            hasher.combine(load.pickup.map(ObjectIdentifier.init))
-            hasher.combine(load.dropoff.map(ObjectIdentifier.init))
+            hasher.combine(load.pickup?.displayName)
+            hasher.combine(load.dropoff?.displayName)
             hasher.combine(load.pickup?.address)
             hasher.combine(load.dropoff?.address)
             hasher.combine(load.pickupDate)
@@ -253,12 +297,11 @@ final class RoutePlanner {
             hasher.combine(load.serviceDurationMinutes)
             hasher.combine(load.rate)
             hasher.combine(load.extraCost)
-            hasher.combine(load.isDelivered)
             perLoad.append(hasher.finalize())
         }
 
         var hasher = Hasher()
-        hasher.combine(ObjectIdentifier(homeBase))
+        hasher.combine(homeBase.displayName)
         hasher.combine(homeBase.address)
         hasher.combine(rules != nil)
         for value in perLoad.sorted() {

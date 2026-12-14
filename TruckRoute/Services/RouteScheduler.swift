@@ -94,6 +94,11 @@ enum RouteScheduler {
             // first stop of any day look like it arrived with no travel at all.
             if index > 0 {
                 if let travelTime = stop.travelTime {
+                    let leave = clock
+                    defer {
+                        stop.scheduledLeave = leave
+                        stop.legDuration = leave.flatMap { start in clock.map { $0.timeIntervalSince(start) } }
+                    }
                     if let rules, let current = clock {
                         if shift.start == nil { shift = Shift(start: current) }
                         let leg = drive(travelTime, from: current, shift: &shift, rules: rules)
@@ -112,6 +117,8 @@ enum RouteScheduler {
                 stop.hasUnknownSchedule = true
                 stop.scheduledArrival = nil
                 stop.scheduledDeparture = nil
+                stop.scheduledLeave = nil
+                stop.legDuration = nil
                 // An unknown arrival can't be called late — or on time.
                 stop.isLate = false
                 clock = nil

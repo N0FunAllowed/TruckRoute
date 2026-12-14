@@ -6,11 +6,15 @@ struct LoadFormView: View {
     let load: Load?
     /// What a new load starts out as, when it comes from a saved one.
     var prefill: LoadDraft? = nil
+    /// Set when the load was read off a scanned rate confirmation: what
+    /// couldn't be read, and the scan to keep with the load.
+    var scan: ScannedLoad? = nil
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
     @State private var reference = ""
+    @State private var loadNumber = ""
     @State private var pickup: Place?
     @State private var dropoff: Place?
     @State private var pickupDate = Date.now
@@ -41,7 +45,7 @@ struct LoadFormView: View {
     /// to nothing, the same as blank, and would otherwise count as no change.
     @State private var originalText: [String]?
 
-    private var typedText: [String] { [reference, rateText, extraCostText] }
+    private var typedText: [String] { [reference, loadNumber, rateText, extraCostText] }
 
     private var hasChanges: Bool {
         guard let original, let originalText else { return false }
@@ -81,7 +85,8 @@ struct LoadFormView: View {
             serviceDurationMinutes: serviceDurationMinutes,
             notes: notes,
             rate: MoneyInput.parse(rateText),
-            extraCost: MoneyInput.parse(extraCostText)
+            extraCost: MoneyInput.parse(extraCostText),
+            loadNumber: loadNumber.trimmed
         )
     }
 
@@ -107,11 +112,33 @@ struct LoadFormView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let scan {
+                    Section {
+                        Label {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Filled in from your rate confirmation")
+                                    .font(.subheadline.weight(.semibold))
+                                Text(scan.missing.isEmpty
+                                     ? "Check every field against the paperwork before saving."
+                                     : "Couldn't read \(ListFormatter.localizedString(byJoining: scan.missing)). Fill those in, and check the rest against the paperwork.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "doc.text.viewfinder")
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                }
+
                 Section {
                     TextField("Customer or reference", text: $reference)
                         .textInputAutocapitalization(.words)
+                    TextField("Load number", text: $loadNumber)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
                 } footer: {
-                    Text("History adds up pay by customer, using this.")
+                    Text("History adds up pay by customer, using this. The load number goes on the invoice.")
                 }
 
                 Section("Route") {
@@ -127,7 +154,7 @@ struct LoadFormView: View {
                     }
                 }
 
-                if let pickup, pickup === dropoff {
+                if let pickup, pickup.isSame(as: dropoff) {
                     Section {
                         Label("Pickup and drop-off are the same address.", systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
@@ -209,12 +236,16 @@ struct LoadFormView: View {
                 LoadCheckSection(candidate: candidate, editing: load)
 
                 Section("Notes") {
-                    TextField("Load number, contact, anything else", text: $notes, axis: .vertical)
+                    TextField("Contact, dock number, anything else", text: $notes, axis: .vertical)
                         .lineLimit(3...)
                 }
 
+                if let load {
+                    LoadDocumentsSection(load: load)
+                }
+
                 // A load started from a saved one is already saved.
-                if prefill == nil {
+                if prefill == nil || scan != nil {
                     Section {
                         Button(savedForReuse ? "Saved for reuse" : "Save for reuse", systemImage: savedForReuse ? "checkmark" : "star") {
                             saveForReuse()
@@ -222,8 +253,8 @@ struct LoadFormView: View {
                         .disabled(!canSave || savedForReuse)
                     } footer: {
                         Text(savedForReuse
-                            ? "It's in the Saved tab, ready to add on any day."
-                            : "Keeps this load's places, times of day and pay in the Saved tab, so a run you do often is a couple of taps next time.")
+                            ? "It's in your saved loads, under + on the Loads tab."
+                            : "Keeps this load's places, times of day and pay with your saved loads, so a run you do often is a couple of taps next time.")
                     }
                 }
 
@@ -332,6 +363,7 @@ struct LoadFormView: View {
             return
         }
         reference = existing.reference
+        loadNumber = existing.loadNumber
         pickup = existing.pickup
         dropoff = existing.dropoff
         pickupDate = existing.pickupDate
@@ -375,7 +407,16 @@ struct LoadFormView: View {
             return new
         }()
 
+        // Addresses read off a scan are new until the load is saved, so
+        // cancelling doesn't leave them in the address book.
+        for place in [pickup, dropoff].compactMap({ $0 }) where place.modelContext == nil {
+            context.insert(place)
+        }
         target.apply(draft)
+        if load == nil, let document = scan?.document {
+            context.insert(document)
+            document.load = target
+        }
 
         dismiss()
     }

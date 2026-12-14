@@ -9,12 +9,18 @@ struct LoadListView: View {
     @AppStorage(Currency.storageKey) private var currencyCode = ""
     @State private var editing: Load?
     @State private var isAdding = false
+    @State private var isShowingSaved = false
+    @State private var isScanning = false
+    @State private var scanned: ScannedLoad?
+    @State private var addingDocument: DocumentRequest?
+    @State private var invoicing: Load?
     @State private var showDelivered = false
     @State private var pendingDeletion: Load?
     @State private var isShowingSettings = false
     @State private var isChoosingHomeBase = false
     /// The load just kept in the Saved tab, for a short confirmation.
     @State private var justSaved: Load?
+    @State private var pendingScan: ScannedLoad?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var visibleLoads: [Load] {
@@ -49,7 +55,11 @@ struct LoadListView: View {
             .sensoryFeedback(.success, trigger: deliveredCount) { old, new in new > old }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Add load", systemImage: "plus") { isAdding = true }
+                    Menu("Add load", systemImage: "plus") {
+                        Button("New load", systemImage: "square.and.pencil") { isAdding = true }
+                        Button("From a saved load", systemImage: "star") { isShowingSaved = true }
+                        Button("Scan a rate confirmation", systemImage: "doc.text.viewfinder") { isScanning = true }
+                    }
                 }
                 ToolbarItem(placement: .secondaryAction) {
                     Toggle("Show delivered", isOn: $showDelivered)
@@ -64,6 +74,24 @@ struct LoadListView: View {
             .sheet(item: $editing) { load in
                 LoadFormView(load: load)
             }
+            .sheet(isPresented: $isShowingSaved) {
+                SavedLoadsView(onAdded: { isShowingSaved = false }, showsDoneButton: true)
+            }
+            .sheet(isPresented: $isScanning, onDismiss: {
+                // The review form opens once the scan sheet is out of the way.
+                if let pending = pendingScan { scanned = pending; pendingScan = nil }
+            }) {
+                RateConScanSheet { result in pendingScan = result }
+            }
+            .sheet(item: $scanned) { result in
+                LoadFormView(load: nil, prefill: result.draft, scan: result)
+            }
+            .sheet(item: $addingDocument) { request in
+                AddDocumentSheet(load: request.load, kind: request.kind)
+            }
+            .sheet(item: $invoicing) { load in
+                InvoiceSheet(load: load)
+            }
             .sheet(isPresented: $isShowingSettings) {
                 SettingsView()
             }
@@ -77,7 +105,7 @@ struct LoadListView: View {
             ) { _ in
                 Button("OK") {}
             } message: { load in
-                Text("\(load.displayName) is in the Saved tab, ready to add on any day.")
+                Text("\(load.displayName) is in your saved loads, ready to add on any day. Find them under + on the Loads tab.")
             }
             .confirmationDialog(
                 pendingDeletion.map { "Delete \($0.displayName)?" } ?? "",
@@ -147,7 +175,7 @@ struct LoadListView: View {
                         .buttonStyle(.plain)
                         .swipeActions(edge: .leading) {
                             Button(load.isDelivered ? "Mark planned" : "Mark delivered") {
-                                load.isDelivered.toggle()
+                                toggleDelivered(load)
                             }
                             .tint(load.isDelivered ? .orange : .green)
                             if load.isDelivered {
@@ -169,7 +197,7 @@ struct LoadListView: View {
                                 load.isDelivered ? "Mark planned" : "Mark delivered",
                                 systemImage: load.isDelivered ? "arrow.uturn.backward" : "checkmark.circle"
                             ) {
-                                load.isDelivered.toggle()
+                                toggleDelivered(load)
                             }
                             if load.isDelivered {
                                 Button(load.isPaid ? "Mark unpaid" : "Mark paid", systemImage: "dollarsign.circle") {
@@ -178,6 +206,12 @@ struct LoadListView: View {
                             }
                             Button("Edit", systemImage: "pencil") {
                                 editing = load
+                            }
+                            Button("Add photo or scan", systemImage: "doc.viewfinder") {
+                                addingDocument = DocumentRequest(load: load, kind: load.isDelivered ? .proofOfDelivery : .rateConfirmation)
+                            }
+                            if load.isDelivered {
+                                Button("Invoice", systemImage: "doc.richtext") { invoicing = load }
                             }
                             Button("Save for reuse", systemImage: "star") {
                                 saveForReuse(load)
@@ -199,6 +233,10 @@ struct LoadListView: View {
                 }
             }
         }
+    }
+
+    private func toggleDelivered(_ load: Load) {
+        if load.isDelivered { load.markUndelivered() } else { load.markDelivered() }
     }
 
     private func saveForReuse(_ load: Load) {

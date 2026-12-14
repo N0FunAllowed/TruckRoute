@@ -18,6 +18,9 @@ struct LoadDraft: Equatable {
     var notes = ""
     var rate: Double?
     var extraCost: Double?
+    /// The broker's load number. Not kept by saved loads: it's different
+    /// every run.
+    var loadNumber = ""
 
     /// Concise, in-form validation for the handful of ways a schedule can
     /// contradict itself. Nil means it's fine to save.
@@ -73,7 +76,8 @@ extension Load {
             serviceDurationMinutes: serviceDurationMinutes,
             notes: notes,
             rate: rate,
-            extraCost: extraCost
+            extraCost: extraCost,
+            loadNumber: loadNumber
         )
     }
 
@@ -90,6 +94,7 @@ extension Load {
         notes = draft.notes
         rate = draft.rate
         extraCost = draft.extraCost
+        loadNumber = draft.loadNumber
     }
 }
 
@@ -102,23 +107,23 @@ extension Load {
 /// change still lands on the times on the paperwork.
 @Model
 final class SavedLoad {
-    var name: String
-    var reference: String
-    var pickup: Place?
-    var dropoff: Place?
+    var name: String = ""
+    var reference: String = ""
+    var pickup: Place? = nil
+    var dropoff: Place? = nil
     /// When pickup opens, in minutes after midnight (0..<1440).
-    var pickupMinute: Int
-    var pickupWindowEndMinute: Int?
-    var deliveryDeadlineMinute: Int?
-    var deliveryWindowStartMinute: Int?
-    var deliveryWindowEndMinute: Int?
-    var serviceDurationMinutes: Int
-    var notes: String
-    var rate: Double?
-    var extraCost: Double?
-    var createdAt: Date
+    var pickupMinute: Int = 8 * 60
+    var pickupWindowEndMinute: Int? = nil
+    var deliveryDeadlineMinute: Int? = nil
+    var deliveryWindowStartMinute: Int? = nil
+    var deliveryWindowEndMinute: Int? = nil
+    var serviceDurationMinutes: Int = Load.defaultServiceDurationMinutes
+    var notes: String = ""
+    var rate: Double? = nil
+    var extraCost: Double? = nil
+    var createdAt: Date = Date.now
     /// When it was last turned into a load; the list puts recent ones first.
-    var lastUsedAt: Date?
+    var lastUsedAt: Date? = nil
 
     init(
         name: String = "",
