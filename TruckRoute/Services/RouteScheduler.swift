@@ -46,14 +46,21 @@ enum RouteScheduler {
             // Reset only when the stop's *assigned* operating day advances.
             if let stopDay, stopDay != activeOperatingDay {
                 activeOperatingDay = stopDay
-                // A new day starts at its usual hour unless the truck is
+                // A new day starts in time to reach its first stop as it
+                // opens (see `dayStart(reaching:)`), unless the truck is
                 // still busy with the previous day's work by then — a drop
                 // whose window opens the next afternoon, say. The truck can't
                 // be in two places, so the later of the two wins; always
                 // taking the day start would schedule the new day's first
                 // stop before the truck could possibly get there and hide it
                 // being late.
-                let start = dayStart(for: stopDay, calendar: calendar)
+                let start = dayStart(
+                    reaching: stop,
+                    travelTime: index > 0 ? stop.travelTime : 0,
+                    on: stopDay,
+                    rules: rules,
+                    calendar: calendar
+                )
                 if let rules, let previous = clock, previous < start {
                     // A new day is a new shift, and a new shift needs ten
                     // hours off first: a day that ended at 11pm can't start
@@ -73,6 +80,13 @@ enum RouteScheduler {
                 // before this one began, which is the open design question
                 // `testANewOperatingDayRecoversFromAnEarlierMissingLeg` pins.
                 scheduleIsUnknown = false
+
+                // The first thing a driver wants to know is when to leave
+                // the yard. Only said when the drive to the first stop is
+                // known: without it the time would be a guess.
+                if index == 1, result[0].kind == .start, stop.travelTime != nil {
+                    result[0].scheduledDeparture = clock
+                }
             }
 
             // Resetting the clock for a new day is not a substitute for the
@@ -186,6 +200,34 @@ enum RouteScheduler {
             }
         }
         return (clock, breaks, rests)
+    }
+
+    /// When the truck sets off for an operating day's first stop: just in
+    /// time to get there as it opens. A 6 a.m. appointment means leaving
+    /// before six, not at the usual hour and turning up late; a 3 p.m. one
+    /// means not starting the 14-hour clock at eight to sit at the dock. A
+    /// first stop that sets no opening time, or whose drive couldn't be
+    /// measured, starts at the usual hour.
+    private static func dayStart(
+        reaching stop: RouteStop,
+        travelTime: TimeInterval?,
+        on day: Date,
+        rules: DrivingRules?,
+        calendar: Calendar
+    ) -> Date {
+        guard let opens = stop.windowStart, let travelTime else {
+            return dayStart(for: day, calendar: calendar)
+        }
+        // The drive as it will really go, any break it needs included. A new
+        // day starts a fresh shift, so where it starts doesn't change how long
+        // it takes; measuring it from the opening time is as good as any.
+        var legTime = travelTime
+        if let rules {
+            var shift = Shift(start: opens)
+            legTime = drive(travelTime, from: opens, shift: &shift, rules: rules)
+                .arrival.timeIntervalSince(opens)
+        }
+        return opens.addingTimeInterval(-legTime)
     }
 
     private static func dayStart(for day: Date, calendar: Calendar) -> Date {

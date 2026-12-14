@@ -101,12 +101,6 @@ struct SavedLoadFormView: View {
                     if hasPickupWindowEnd {
                         DayTimeField(title: "Closes", minute: $pickupWindowEndMinute)
                     }
-                    Stepper(
-                        "Time on site: \(serviceDurationMinutes) min",
-                        value: $serviceDurationMinutes,
-                        in: 0...480,
-                        step: 15
-                    )
                 }
 
                 Section {
@@ -132,19 +126,39 @@ struct SavedLoadFormView: View {
                     }
                 }
 
-                Section("Pay") {
-                    TextField("Rate", text: $rateText)
-                        .keyboardType(.decimalPad)
+                // Its own section: it's the loading at the pickup and the
+                // unloading at the drop-off, and under Pickup it read as the
+                // pickup's alone.
+                Section {
+                    Stepper(
+                        "Time at each stop: \(serviceDurationMinutes) min",
+                        value: $serviceDurationMinutes,
+                        in: 0...480,
+                        step: 15
+                    )
+                } footer: {
+                    Text("How long loading takes at the pickup, and unloading at the drop-off.")
+                }
+
+                Section {
+                    LabeledContent("Rate") {
+                        MoneyField(placeholder: "Not set", text: $rateText)
+                    }
                     if let rateError {
                         Label(rateError, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
-                    TextField("Extra costs (tolls, lumper)", text: $extraCostText)
-                        .keyboardType(.decimalPad)
+                    LabeledContent("Extra costs") {
+                        MoneyField(placeholder: "None", text: $extraCostText)
+                    }
                     if let extraCostError {
                         Label(extraCostError, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
+                } header: {
+                    Text("Pay")
+                } footer: {
+                    Text("Extra costs are anything the load costs on top of your running costs, like tolls or a lumper fee.")
                 }
 
                 Section("Notes") {

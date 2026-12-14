@@ -15,6 +15,7 @@ struct RouteView: View {
     private var costs: OperatingCosts { OperatingCosts(perMeter: costPerMeter) }
     @State private var planner = RoutePlanner()
     @State private var isChoosingHomeBase = false
+    @State private var isShowingSettings = false
     /// The board the Route tab last planned by itself, so a plan that failed
     /// isn't retried (and its alert shown again) on every visit. Changing
     /// the loads or the yard lets it try again; Plan route always does.
@@ -94,6 +95,9 @@ struct RouteView: View {
             .navigationTitle("Route")
             .sheet(isPresented: $isChoosingHomeBase) {
                 HomeBaseSheet()
+            }
+            .sheet(isPresented: $isShowingSettings) {
+                SettingsView()
             }
             .toolbar {
                 if let route = planner.route, !route.stops.isEmpty {
@@ -177,6 +181,13 @@ struct RouteView: View {
                     // Totals fill in as legs are measured; until they're all in,
                     // "0 mi" or a part-total would read as the answer.
                     .redacted(reason: planner.isPlanning ? .placeholder : [])
+                // What the route pays means little until what it costs to
+                // run is known, and Settings is a tab away; this goes there.
+                if !costs.isSet, route.totalRate != nil {
+                    Button("Set your cost per \(unit.abbreviation)", systemImage: "gearshape") {
+                        isShowingSettings = true
+                    }
+                }
             }
 
             Section {
@@ -300,14 +311,14 @@ private struct RouteStats: View {
                 // otherwise read as take-home with fuel already paid.
                 detail: costs.isSet
                     ? route.profit(per: unit, costs: costs).map { Format.rate($0, per: unit) }
-                    : "Before running costs. Set yours in Settings",
+                    : "Before running costs",
                 tint: profit >= 0 ? .green : .red
             )
         } else {
             StatTile(
                 title: "You keep",
                 value: "—",
-                detail: "Set your cost per \(unit.abbreviation) in Settings"
+                detail: "Needs your cost per \(unit.abbreviation)"
             )
         }
     }
@@ -450,6 +461,16 @@ private struct RouteStopRow: View {
                         .accessibilityLabel(stop.isLate
                             ? "Arrives \(Format.time(arrival, listedUnder: stop.day)), late"
                             : "Arrives \(Format.time(arrival, listedUnder: stop.day))")
+                    } else if stop.kind == .start, let departure = stop.scheduledDeparture {
+                        // With the weekday: the yard has no day heading of
+                        // its own, and the route may start days from now.
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock")
+                            Text("Leave \(Format.time(departure, listedUnder: nil))")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityElement(children: .combine)
                     }
                     if let rate = stop.loadRate, stop.kind == .dropoff {
                         Text(stop.rate(per: unit).map { "\(Format.money(rate)) · \(Format.rate($0, per: unit))" }

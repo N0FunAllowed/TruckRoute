@@ -211,6 +211,10 @@ enum RoutePDFRenderer {
                     timeText = attributed("—", timeFont, orange)
                 } else if let arrival = stop.scheduledArrival {
                     timeText = attributed(Format.time(arrival, listedUnder: stop.day), timeFont, stop.isLate ? red : ink)
+                } else if stop.kind == .start, let departure = stop.scheduledDeparture {
+                    // The yard's time is when to leave it; "START" above the
+                    // name says so.
+                    timeText = attributed(Format.time(departure, listedUnder: nil), timeFont, ink)
                 } else {
                     timeText = attributed("", timeFont)
                 }

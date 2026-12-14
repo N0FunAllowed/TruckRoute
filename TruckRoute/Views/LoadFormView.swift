@@ -140,12 +140,6 @@ struct LoadFormView: View {
                     if hasPickupWindowEnd {
                         DatePicker("Closes", selection: $pickupWindowEnd)
                     }
-                    Stepper(
-                        "Time on site: \(serviceDurationMinutes) min",
-                        value: $serviceDurationMinutes,
-                        in: 0...480,
-                        step: 15
-                    )
                 } header: {
                     Text("Pickup")
                 } footer: {
@@ -177,15 +171,31 @@ struct LoadFormView: View {
                     }
                 }
 
+                // Its own section: it's the loading at the pickup and the
+                // unloading at the drop-off, and under Pickup it read as the
+                // pickup's alone.
                 Section {
-                    TextField("Rate", text: $rateText)
-                        .keyboardType(.decimalPad)
+                    Stepper(
+                        "Time at each stop: \(serviceDurationMinutes) min",
+                        value: $serviceDurationMinutes,
+                        in: 0...480,
+                        step: 15
+                    )
+                } footer: {
+                    Text("How long loading takes at the pickup, and unloading at the drop-off.")
+                }
+
+                Section {
+                    LabeledContent("Rate") {
+                        MoneyField(placeholder: "Not set", text: $rateText)
+                    }
                     if let rateError {
                         Label(rateError, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
-                    TextField("Extra costs (tolls, lumper)", text: $extraCostText)
-                        .keyboardType(.decimalPad)
+                    LabeledContent("Extra costs") {
+                        MoneyField(placeholder: "None", text: $extraCostText)
+                    }
                     if let extraCostError {
                         Label(extraCostError, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
@@ -193,7 +203,7 @@ struct LoadFormView: View {
                 } header: {
                     Text("Pay")
                 } footer: {
-                    Text("What the load pays, and anything it costs on top of your cost per mile in Settings. The route works out your rate and profit across loaded and empty miles.")
+                    Text("What the load pays, and anything it costs on top of your running costs, like tolls or a lumper fee. The route works out your rate and profit across loaded and empty miles.")
                 }
 
                 LoadCheckSection(candidate: candidate, editing: load)

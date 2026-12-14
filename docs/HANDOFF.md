@@ -177,3 +177,16 @@ An overnight pass for a first App Store submission. Build 11 is on TestFlight; l
 - **Sample data:** Debug builds only, launch argument `-TruckRouteDemoData YES` (replaces the store). Not compiled into Release.
 
 Owner decisions (2026-12-12): v1 is iPhone-only and free; the owner hosts the privacy and support pages; the share extension keeps opening the app directly (if App Review objects, switch it to saving the place for the app to pick up on next launch). What's still to do is listed at the top of `docs/APP_STORE.md`.
+
+## Update, 2026-12-13: review fixes
+
+A pass through the app as a new user would meet it, after build 14.
+
+- **Arrival times:** `RouteScheduler` starts each operating day in time to reach its first stop as it opens (`dayStart(reaching:)`, which allows for any break the drive needs under the driving limits), and only falls back to 08:00 when that stop has no opening time or no measured drive. The yard's start stop now carries `scheduledDeparture`, shown as "Leave Mon 7:16 AM" on the Route tab and in the PDF's time column.
+- **Address search:** `AddressCompleter.bias(toward:)` leans suggestions toward the address being edited or the home base (about 6°), and in the map picker toward the visible map (at least 2°). Before this, results followed the phone's guessed location: in the simulator, California.
+- **Picked addresses:** `PickedAddress` builds one line without the country. When Apple Maps resolves "2100 Swift Rd" to just the street, the number is kept and the form warns that the pin may be off. A name filled in from one pick is replaced by the next, and a street address no longer becomes its own name.
+- **Address form:** suggestions (at most 6) sit directly under the Address field instead of below the footer, where the keyboard hid them. "Couldn't find" says what to try, and Find on the map opens already searching for what was typed.
+- **First run:** `HomeBaseSheet` opens straight on the address form ("Home Base") when the address book is empty.
+- **Load forms:** Rate and Extra costs use the shared `MoneyField` (`Views/MoneyField.swift`) beside a label with the currency symbol. "Time on site" moved out of the Pickup section and is now "Time at each stop", with a footer saying it covers loading and unloading.
+- **Route tab:** when no running cost is set there's a "Set your cost per mi" button that opens Settings as a sheet.
+- **Not changed:** some places aren't in Apple's data under the name a driver uses ("Walmart Elwood" finds nothing; "Walmart Distribution" finds the Elwood DC first). The drop-off picker doesn't mark the chosen pickup. `docs/PROJECT_BRIEF.md` still describes the original prototype.

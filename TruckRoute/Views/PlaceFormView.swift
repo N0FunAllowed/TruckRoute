@@ -9,6 +9,10 @@ struct PlaceFormView: View {
     var onSave: ((Place) -> Void)?
     /// A place shared in from Apple Maps or Google Maps, to fill a new address in from.
     var shared: SharedPlace?
+    /// In place of "New Address", when the form is for something particular.
+    var title: String?
+    /// A line at the top saying what the address is for.
+    var prompt: String?
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -35,6 +39,16 @@ struct PlaceFormView: View {
     @State private var isApplyingSuggestion = false
     @State private var isShowingMap = false
     @State private var isReadingShare = false
+    /// The name as it was filled in from a picked place. Picking another
+    /// replaces it; one the user typed stays.
+    @State private var autoFilledName: String?
+    /// Apple Maps found the picked address's street but not its number, so
+    /// the pin may be some way along the street.
+    @State private var isStreetOnly = false
+
+    /// The most suggestions shown at once. More just push "Find on the map"
+    /// out of reach; a few more letters narrow them faster.
+    private static let suggestionLimit = 6
 
     private var canSave: Bool { !address.trimmed.isEmpty }
 
@@ -54,6 +68,16 @@ struct PlaceFormView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let prompt {
+                    Section {
+                        Text(prompt)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    }
+                }
+
                 Section {
                     if isReadingShare {
                         HStack(spacing: 8) {
@@ -71,9 +95,36 @@ struct PlaceFormView: View {
                                 return
                             }
                             confirmed = nil
+                            isStreetOnly = false
                             lookupError = nil
                             completer.update(query: newValue)
                         }
+                    // Right under the field, not in a section of their own
+                    // after the footer, where the keyboard covered them.
+                    ForEach(completer.suggestions.prefix(Self.suggestionLimit), id: \.self) { suggestion in
+                        Button {
+                            select(suggestion)
+                        } label: {
+                            // Colors rather than the .primary style, which in a
+                            // button is the tint, and made every one look like
+                            // a link.
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(suggestion.title)
+                                        .foregroundStyle(Color.primary)
+                                    if !suggestion.subtitle.isEmpty {
+                                        Text(suggestion.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(Color.secondary)
+                                    }
+                                }
+                            } icon: {
+                                Image(systemName: "mappin.circle")
+                                    .foregroundStyle(Color.secondary)
+                            }
+                        }
+                        .accessibilityHint("Fills in this address")
+                    }
                     Button {
                         isShowingMap = true
                     } label: {
@@ -83,26 +134,6 @@ struct PlaceFormView: View {
                     Text("Type and pick a suggestion, or find it on the map. You can also share a place to TruckRoute from Apple Maps or Google Maps.")
                 }
                 .textInputAutocapitalization(.words)
-
-                if !completer.suggestions.isEmpty {
-                    Section("Suggestions") {
-                        ForEach(completer.suggestions, id: \.self) { suggestion in
-                            Button {
-                                select(suggestion)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(suggestion.title)
-                                        .foregroundStyle(.primary)
-                                    if !suggestion.subtitle.isEmpty {
-                                        Text(suggestion.subtitle)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
 
                 confirmationSection
 
@@ -119,7 +150,7 @@ struct PlaceFormView: View {
                     }
                 }
             }
-            .navigationTitle(place == nil ? "New Address" : "Edit Address")
+            .navigationTitle(title ?? (place == nil ? "New Address" : "Edit Address"))
             .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -128,13 +159,22 @@ struct PlaceFormView: View {
                 }
             }
             .cancelButton(hasChanges: hasChanges)
-            .onAppear(perform: loadExisting)
+            .onAppear {
+                loadExisting()
+                // Suggestions lean toward this address's own area, or the
+                // yard's: most of a driver's addresses are near one or the other.
+                if let center = confirmed ?? homeBases.first?.coordinate {
+                    completer.bias(toward: center)
+                }
+            }
             .task { await fillFromShare() }
             .sheet(isPresented: $isShowingMap) {
                 MapPlacePicker(
                     start: confirmed ?? homeBases.first?.coordinate,
                     startName: confirmed == nil ? nil : name,
                     startAddress: confirmed == nil ? nil : address,
+                    // What was typed but not found is the obvious first search.
+                    initialQuery: confirmed == nil ? address.trimmed : nil,
                     onPick: usePicked
                 )
             }
@@ -166,9 +206,15 @@ struct PlaceFormView: View {
                 MapPreview(coordinate: confirmed, title: name.isEmpty ? address : name)
                     .frame(height: 150)
                     .listRowInsets(EdgeInsets())
-                Label("Found on the map", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                    .font(.subheadline)
+                if isStreetOnly {
+                    Label("Apple Maps found the street but not the number, so the pin may be off. Check it with Find on the map.", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.subheadline)
+                } else {
+                    Label("Found on the map", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .font(.subheadline)
+                }
             }
         } else if !address.trimmed.isEmpty || lookupError != nil {
             Section {
@@ -210,14 +256,26 @@ struct PlaceFormView: View {
     }
 
     private func usePicked(_ picked: PickedPlace) {
-        if let pickedName = picked.name, name.trimmed.isEmpty {
-            name = pickedName
+        // A dropped pin has no name; moving the pin onto a place's dock
+        // shouldn't lose the place's name.
+        if let pickedName = picked.name {
+            fillName(pickedName)
         }
         isApplyingSuggestion = address != picked.address
         address = picked.address
         confirmed = picked.coordinate
+        isStreetOnly = false
         lookupError = nil
         completer.clear()
+    }
+
+    /// Fills the name in from a picked place, unless one was typed. A name
+    /// filled in by an earlier pick is replaced, so picking Costco and then a
+    /// street address doesn't leave the street called Costco.
+    private func fillName(_ candidate: String?) {
+        guard name.trimmed.isEmpty || name == autoFilledName else { return }
+        name = candidate ?? ""
+        autoFilledName = candidate
     }
 
     /// Fills a new address in from a place shared from Apple Maps or Google
@@ -254,15 +312,20 @@ struct PlaceFormView: View {
     private func select(_ suggestion: MKLocalSearchCompletion) {
         Task {
             guard let item = await completer.resolve(suggestion) else {
-                lookupError = "Couldn't look that one up. Try another."
+                lookupError = "Couldn't look that one up. Try another, or use Find on the map."
                 return
             }
-            if name.trimmed.isEmpty, let itemName = item.name {
-                name = itemName
-            }
-            isApplyingSuggestion = true
-            address = item.placemark.title ?? suggestion.title
+            let picked = PickedAddress(item: item, suggestion: suggestion)
+            fillName(PickedAddress.placeName(
+                item.name,
+                isPointOfInterest: item.pointOfInterestCategory != nil,
+                address: picked.text
+            ))
+            isApplyingSuggestion = address != picked.text
+            address = picked.text
             confirmed = item.placemark.coordinate
+            isStreetOnly = picked.isStreetOnly
+            lookupError = nil
             completer.clear()
         }
     }
@@ -280,7 +343,11 @@ struct PlaceFormView: View {
                 // saving it against the new one would route to the wrong place.
                 guard address == lookedUp else { return }
                 confirmed = coordinate
+                isStreetOnly = false
                 completer.clear()
+            } catch GeocodingError.notFound(_) {
+                guard address == lookedUp else { return }
+                lookupError = "Apple Maps couldn't find this address. Check the spelling and add the city and state, or use Find on the map."
             } catch {
                 guard address == lookedUp else { return }
                 lookupError = error.localizedDescription
