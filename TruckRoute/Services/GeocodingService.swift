@@ -80,6 +80,47 @@ actor GeocodingService {
         return placemarks.first.flatMap(Self.addressLine)
     }
 
+    private var jurisdictions: [String: String?] = [:]
+
+    /// The state or province at a point, for miles by state: "IL", "ON", or a
+    /// country code outside the US and Canada. Nil when the point has no
+    /// address at all, like the middle of a lake. Answers are kept for the
+    /// session to about a hundred metres, so a lane driven again asks
+    /// nothing new.
+    func jurisdiction(at coordinate: CLLocationCoordinate2D) async throws -> String? {
+        let key = String(format: "%.3f,%.3f", coordinate.latitude, coordinate.longitude)
+        if let known = jurisdictions[key] { return known }
+        try await waitForTurn()
+        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        let code: String?
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            guard let request = MKReverseGeocodingRequest(location: location) else { return nil }
+            let item = try await request.mapItems.first
+            code = item.flatMap(Self.jurisdiction(of:))
+        } else {
+            code = try await geocoder.reverseGeocodeLocation(location).first.flatMap(Self.jurisdiction(of:))
+        }
+        #else
+        code = try await geocoder.reverseGeocodeLocation(location).first.flatMap(Self.jurisdiction(of:))
+        #endif
+        jurisdictions[key] = code
+        return code
+    }
+
+    private static func jurisdiction(of placemark: CLPlacemark) -> String? {
+        Jurisdiction.code(administrativeArea: placemark.administrativeArea, countryCode: placemark.isoCountryCode)
+    }
+
+    #if compiler(>=6.2)
+    /// MapKit's iOS 26 results don't name the state anywhere but the
+    /// placemark they still carry, deprecated or not.
+    @available(iOS, deprecated: 26.0)
+    private static func jurisdiction(of item: MKMapItem) -> String? {
+        jurisdiction(of: item.placemark)
+    }
+    #endif
+
     /// "1200 Industrial Pkwy, Joliet, IL 60431", from whatever parts are known.
     static func addressLine(_ placemark: CLPlacemark) -> String? {
         let street = [placemark.subThoroughfare, placemark.thoroughfare]

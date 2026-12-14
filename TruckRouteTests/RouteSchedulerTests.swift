@@ -431,3 +431,37 @@ final class RouteSchedulerTests: XCTestCase {
         XCTAssertEqual(route.stopsWithUnknownSchedule, 2)
     }
 }
+
+// MARK: Leave times for Today
+
+extension RouteSchedulerTests {
+    /// Today's "leave by" is when the drive to a stop starts, and the leg
+    /// is how long it takes, so a late start can be projected forward.
+    func testEachMeasuredStopKnowsWhenToLeaveForItAndHowLongTheDriveIs() throws {
+        let stops = [
+            stop(.start),
+            stop(.pickup, day: date(0, 0), windowStart: date(0, 6), deadline: date(0, 6, 30), travelTime: 3600),
+            stop(.dropoff, day: date(0, 0), serviceDurationMinutes: 0, travelTime: 5400),
+        ]
+
+        let scheduled = schedule(stops)
+
+        XCTAssertEqual(scheduled[1].scheduledLeave, date(0, 5))
+        XCTAssertEqual(scheduled[1].legDuration, 3600)
+        XCTAssertEqual(scheduled[2].scheduledLeave, date(0, 6))
+        XCTAssertEqual(scheduled[2].legDuration, 5400)
+    }
+
+    func testAnUnmeasuredDriveHasNoLeaveTime() {
+        let stops = [
+            stop(.start),
+            stop(.pickup, day: date(0, 0), windowStart: date(0, 6), travelTime: 3600),
+            stop(.dropoff, day: date(0, 0)),
+        ]
+
+        let scheduled = schedule(stops)
+
+        XCTAssertNil(scheduled[2].scheduledLeave)
+        XCTAssertNil(scheduled[2].legDuration)
+    }
+}

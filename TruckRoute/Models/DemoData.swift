@@ -43,13 +43,22 @@ enum DemoData {
 
         func load(_ reference: String, _ from: Place, _ to: Place, pickup: Date, closes: Date? = nil,
                   deliverBy: Date? = nil, rate: Double, extra: Double? = nil,
-                  delivered: Bool = false, paid: Bool = false, miles: Double? = nil, emptyMiles: Double? = nil) {
+                  delivered: Bool = false, paid: Bool = false, miles: Double? = nil, emptyMiles: Double? = nil,
+                  states: [String: Double] = [:], homeRun: [String: Double] = [:], invoice: (String, Date)? = nil) {
             let new = Load(LoadDraft(
                 reference: reference, pickup: from, dropoff: to, pickupDate: pickup,
                 pickupWindowEnd: closes, deliveryDate: deliverBy, rate: rate, extraCost: extra
             ))
             new.isDelivered = delivered
+            new.deliveredAt = delivered ? (deliverBy ?? pickup.addingTimeInterval(6 * 3600)) : nil
             new.isPaid = paid
+            // Miles by state, given in miles like the rest.
+            new.stateMiles = states.mapValues { $0 * 1609.344 }
+            new.homeRunStateMiles = homeRun.mapValues { $0 * 1609.344 }
+            if let (number, sent) = invoice {
+                new.invoiceNumber = number
+                new.invoicedAt = sent
+            }
             if let miles {
                 new.routeDistance = (miles + (emptyMiles ?? 0)) * 1609.344
                 new.routeLoadedDistance = miles * 1609.344
@@ -68,11 +77,30 @@ enum DemoData {
         load("Great Lakes Freight", foxValley, rockRiver, pickup: at(2, 11), deliverBy: at(2, 16), rate: 430)
 
         // Earlier weeks, for History.
-        load("Summit Logistics", rockRiver, prairie, pickup: at(-3, 8), rate: 470, delivered: true, paid: false, miles: 72, emptyMiles: 81)
-        load("Heartland Brokerage", prairie, lakeshore, pickup: at(-4, 9), rate: 410, delivered: true, paid: true, miles: 58, emptyMiles: 30)
-        load("Great Lakes Freight", badger, foxValley, pickup: at(-8, 7), rate: 450, delivered: true, paid: true, miles: 61, emptyMiles: 66)
-        load("Heartland Brokerage", lakeshore, hoosier, pickup: at(-9, 8), rate: 560, delivered: true, paid: true, miles: 108, emptyMiles: 52)
-        load("Summit Logistics", hoosier, yard, pickup: at(-10, 13), rate: 520, delivered: true, paid: false, miles: 124, emptyMiles: 0)
+        load("Summit Logistics", rockRiver, prairie, pickup: at(-3, 8), rate: 470, delivered: true, paid: false,
+             miles: 72, emptyMiles: 81, states: ["IL": 153], homeRun: ["IL": 25], invoice: ("1006", at(-2, 10)))
+        load("Heartland Brokerage", prairie, lakeshore, pickup: at(-4, 9), rate: 410, delivered: true, paid: true,
+             miles: 58, emptyMiles: 30, states: ["IL": 70, "IN": 18])
+        load("Great Lakes Freight", badger, foxValley, pickup: at(-8, 7), rate: 450, delivered: true, paid: true,
+             miles: 61, emptyMiles: 66, states: ["IL": 103, "WI": 24])
+        load("Heartland Brokerage", lakeshore, hoosier, pickup: at(-9, 8), rate: 560, delivered: true, paid: true,
+             miles: 108, emptyMiles: 52, states: ["IL": 40, "IN": 120])
+        load("Summit Logistics", hoosier, yard, pickup: at(-10, 13), rate: 520, delivered: true, paid: false,
+             miles: 124, emptyMiles: 0, states: ["IN": 70, "IL": 54])
+        load("Heartland Brokerage", prairie, badger, pickup: at(-15, 8), rate: 540, delivered: true, paid: true,
+             miles: 71, emptyMiles: 35, states: ["IL": 90, "WI": 16])
+        load("Great Lakes Freight", badger, lakeshore, pickup: at(-17, 9), rate: 590, delivered: true, paid: true,
+             miles: 92, emptyMiles: 66, states: ["IL": 120, "WI": 24, "IN": 14])
+        load("Summit Logistics", lakeshore, hoosier, pickup: at(-22, 7), rate: 650, delivered: true, paid: true,
+             miles: 108, emptyMiles: 52, states: ["IL": 40, "IN": 120])
+        load("Heartland Brokerage", hoosier, foxValley, pickup: at(-24, 10), rate: 760, delivered: true, paid: true,
+             miles: 180, emptyMiles: 140, states: ["IL": 154, "IN": 166])
+        load("Great Lakes Freight", foxValley, rockRiver, pickup: at(-29, 8), rate: 420, delivered: true, paid: true,
+             miles: 45, emptyMiles: 30, states: ["IL": 75])
+        load("Summit Logistics", rockRiver, prairie, pickup: at(-31, 9), rate: 460, delivered: true, paid: true,
+             miles: 72, emptyMiles: 81)
+        load("Heartland Brokerage", prairie, badger, pickup: at(-80, 8), rate: 500, delivered: true, paid: true,
+             miles: 71, emptyMiles: 35, states: ["IL": 90, "WI": 16])
 
         let saved = SavedLoad()
         saved.capture(LoadDraft(reference: "Heartland Brokerage", pickup: prairie, dropoff: badger,

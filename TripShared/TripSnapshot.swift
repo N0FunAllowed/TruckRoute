@@ -37,6 +37,17 @@ struct TripSnapshot: Codable, Equatable {
         /// When the free time at the dock runs out.
         var detentionStartsAt: Date?
 
+        /// The address without a trailing country, which on a Lock Screen
+        /// line only pushes the town out of view.
+        var shortAddress: String {
+            var parts = address.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let countries: Set<String> = ["united states", "usa", "us", "canada", "mexico", "méxico"]
+            if parts.count > 1, let last = parts.last, countries.contains(last.lowercased()) {
+                parts.removeLast()
+            }
+            return parts.joined(separator: ", ")
+        }
+
         var kindLabel: String {
             switch kind {
             case .pickup: "Pick up"
@@ -62,10 +73,14 @@ struct TripSnapshot: Codable, Equatable {
 enum TripSnapshotStore {
     static let appGroup = "group.com.n0funallowed.TruckRoute"
 
+    /// Falls back to this process's own Application Support folder when the
+    /// App Group isn't there (a build signed without it): widgets then go
+    /// without, but Siri, which asks the app itself, still gets an answer.
     static var url: URL? {
-        FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
-            .appendingPathComponent("trip.json")
+        let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+            ?? (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                             appropriateFor: nil, create: true))
+        return folder?.appendingPathComponent("trip.json")
     }
 
     static func read() -> TripSnapshot? {

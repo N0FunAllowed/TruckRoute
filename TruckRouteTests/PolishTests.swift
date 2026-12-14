@@ -39,7 +39,7 @@ final class HomeBaseTests: XCTestCase {
     func testMakingOnePlaceTheHomeBaseClearsTheOthers() throws {
         let container = try ModelContainer(
             for: Load.self, Place.self, SavedLoad.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = container.mainContext
         let yard = Place(name: "Yard", address: "1 Main St", isHomeBase: true)

@@ -222,16 +222,25 @@ final class RoutePlanner {
     }
 
     /// Plans what's still on the board and, once it's measured, writes each
-    /// load's miles onto it. What the Today and Route tabs run.
+    /// load's miles onto it, then works out its miles by state in the
+    /// background. What the Today and Route tabs run.
     func planBoard(_ allLoads: [Load], from homeBase: Place) async {
+        stateMilesTask?.cancel()
         let planned = allLoads.filter { !$0.isDelivered }
         await plan(loads: planned, from: homeBase)
         // Only from a plan that just succeeded: after a failure the route
         // on screen is the previous one, and its miles may be stale.
         if errorMessage == nil, let route {
             Load.recordMiles(from: route, onto: planned)
+            stateMilesTask = Task {
+                await StateMilesRecorder.record(route: route, onto: planned)
+            }
         }
     }
+
+    /// Miles by state for the last plan, still being worked out. Cancelled
+    /// by the next plan, which starts its own.
+    @ObservationIgnored private var stateMilesTask: Task<Void, Never>?
 
     /// The loads a plan of the board would cover now: everything not yet
     /// delivered, plus anything delivered since the current route was
@@ -360,7 +369,7 @@ final class RoutePlanner {
         )
     }
 
-    private static func legKey(_ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D) -> String {
+    nonisolated static func legKey(_ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D) -> String {
         // About a metre of precision: the same place geocodes to the same spot.
         String(format: "%.5f,%.5f>%.5f,%.5f", from.latitude, from.longitude, to.latitude, to.longitude)
     }

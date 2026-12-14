@@ -54,6 +54,8 @@ struct HistoryTotals: Identifiable {
     let id: String
     let title: String
     let entries: [HistoryEntry]
+    /// The week's first day, when grouped by week.
+    var start: Date? = nil
 
     var loadCount: Int { entries.count }
     var pay: Double { entries.compactMap(\.rate).reduce(0, +) }
@@ -103,7 +105,8 @@ enum History {
             HistoryTotals(
                 id: "\(start.timeIntervalSince1970)",
                 title: "Week of \(start.formatted(.dateTime.month(.abbreviated).day()))",
-                entries: group
+                entries: group,
+                start: start
             )
         }
     }

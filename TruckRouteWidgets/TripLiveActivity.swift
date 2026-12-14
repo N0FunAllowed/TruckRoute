@@ -26,7 +26,7 @@ struct TripLiveActivity: Widget {
                         Text(stop.name)
                             .font(.headline)
                             .lineLimit(1)
-                        Text(stop.address)
+                        Text(stop.shortAddress)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -98,7 +98,7 @@ private struct LockScreenTripView: View {
                     .font(.subheadline)
                     .foregroundStyle((stop.detentionStartsAt ?? .distantFuture) < .now ? .red : .primary)
                 } else {
-                    Text(stop.address)
+                    Text(stop.shortAddress)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

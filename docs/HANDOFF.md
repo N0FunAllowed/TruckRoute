@@ -6,7 +6,7 @@ Verified live against GitHub and the local checkout on **2026-10-05**.
 
 An iOS app (SwiftUI + SwiftData + MapKit, iOS 17+) for a one-truck operation: enter the week's loads, get them ordered into a route with real drive times and arrival times, and see what each load actually pays per mile. Built from scratch in this repo with the owner, one request at a time.
 
-**"Dead simple" is the owner's stated goal** and has decided several scope calls. Invoicing, IFTA, ELD/hours-of-service, multi-driver, accounts and backend sync are deliberately excluded — see README "Scope". Don't add them unasked.
+**"Dead simple" is the owner's stated goal** and has decided several scope calls. ELD, multi-driver, accounts and a backend are deliberately excluded — see README "Scope". Don't add them unasked. (Invoicing, IFTA miles and iCloud sync were on that list until the owner asked for them on 2026-12-14; see the update at the end.)
 
 ## Four things that will bite you immediately
 
@@ -190,3 +190,18 @@ A pass through the app as a new user would meet it, after build 14.
 - **Load forms:** Rate and Extra costs use the shared `MoneyField` (`Views/MoneyField.swift`) beside a label with the currency symbol. "Time on site" moved out of the Pickup section and is now "Time at each stop", with a footer saying it covers loading and unloading.
 - **Route tab:** when no running cost is set there's a "Set your cost per mi" button that opens Settings as a sheet.
 - **Not changed:** some places aren't in Apple's data under the name a driver uses ("Walmart Elwood" finds nothing; "Walmart Distribution" finds the Elwood DC first). The drop-off picker doesn't mark the chosen pickup. `docs/PROJECT_BRIEF.md` still describes the original prototype.
+
+## Update, 2026-12-14: premium features (PR #13)
+
+The owner asked for everything on the "make it feel premium" list except truck routing. All of it is in, tested in the simulator and by 224 unit tests (`xcodebuild test` passes). **Build 16 can't be archived until the owner registers the App Group and iCloud container**: see the top of `docs/APP_STORE.md`.
+
+- **Today tab** (`Views/TodayView.swift`, `Models/TripProgress.swift`): the next stop with leave-by and projected arrival, Navigate, and one primary button that steps through Arrived → Loaded → Arrived → Delivered → Back at yard. Times land on `Load` (`headedToPickupAt`, `arrivedAtPickup`, `leftPickup`, `arrivedAtDropoff`, `deliveredAt`). `TripProgress.state` turns route + recorded times into phases; `projectedArrivals` carries a late start forward through the day. A stop planned for an earlier day offers "Already delivered". The Saved tab moved under + on Loads.
+- **Lock Screen, Dynamic Island, widgets** (`TruckRouteWidgets/`, `TripShared/`): the app writes `TripSnapshot` to `trip.json` in the App Group (`TripSync.update`), the widget extension reads it. `LiveTrip` starts/updates/ends the Live Activity. `TripSyncer` (in `TruckRouteApp.swift`) re-syncs on any change and every minute.
+- **Reminders** (`TripReminders.plan`): leave-by, "deadline slipping" and "detention starts" as local, time-sensitive notifications, id prefix `trip.`.
+- **iCloud** (`makeContainer(iCloud:)`): every `@Model` property has an inline default and every relationship is optional with an explicit inverse, as CloudKit requires. **Test containers must pass `cloudKitDatabase: .none`**: now that the app has the iCloud entitlement, a plain in-memory `ModelConfiguration` turns on CloudKit mirroring and crashes on save ("No eligible connection available").
+- **Rate con scan** (`RateConParser`, `TextRecognizer`, `RateConScanSheet`): camera (VisionKit, device only), photo or PDF → Vision OCR on the device → load number, rate, broker, pickup and delivery with times → a pre-filled load form that says what it couldn't find. The document is kept on the load.
+- **Paperwork and invoices** (`LoadDocument`, `DocumentCapture.swift`, `InvoiceRenderer`, `InvoiceSheet`): documents use `.externalStorage`. Invoice numbers count up from 1001 (`BusinessInfo.takeInvoiceNumber`) and stick to the load. Detention lines appear when a rate per hour is set.
+- **Miles by state** (`StateMileage`, `StateMilesRecorder`, `StateMilesReport`, `StateMilesView`): after each plan, points every 25 km along each leg's stored path are reverse-geocoded (`GeocodingService.jurisdiction(at:)`, paced at one a second), crossings found by halving to 3 km, scaled to MapKit's distance, and written to `Load.stateMiles` / `homeRunStateMiles`. Per-leg answers are cached in Caches/StateMiles.json. History → Miles by state shows a quarter and exports CSV in miles and km. On iOS 26 the state only comes from `MKMapItem.placemark` (deprecated), hence one deprecation warning.
+- **History**: a 12-week chart (pay bars or $/mi line, tap to read a week), invoice action and "Invoice 1006 sent Dec 12 · 2 days ago" on unpaid loads.
+- **Siri / Shortcuts** (`Services/TripIntents.swift`): "What's my next stop in TruckRoute" reads the snapshot; "Open today".
+- **Not verified on a device**: VisionKit's document camera, widgets placed on a real home screen, iCloud sync between two phones, notification delivery. The Live Activity was seen on the simulator's Lock Screen.

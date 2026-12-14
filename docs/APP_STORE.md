@@ -6,6 +6,24 @@ into App Store Connect yet.
 
 ## Still needed from the owner
 
+- [ ] **Register the App Group and iCloud container (blocks any new build).**
+      Added 2026-12-14 for widgets, the Live Activity and iCloud sync. Until
+      they exist, a release archive fails with "Provisioning profile ...
+      doesn't match the entitlements file's values". At
+      developer.apple.com → Certificates, Identifiers & Profiles:
+      1. Identifiers → App Groups → + → `group.com.n0funallowed.TruckRoute`.
+      2. Identifiers → iCloud Containers → + → `iCloud.com.n0funallowed.TruckRoute`.
+      3. App ID `com.n0funallowed.TruckRoute`: tick App Groups (choose the
+         group), iCloud (CloudKit, choose the container) and Push
+         Notifications (CloudKit uses silent pushes to sync).
+      4. App ID `com.n0funallowed.TruckRoute.Widgets` (create it if it isn't
+         there): tick App Groups, choose the same group.
+      With automatic signing, the next archive picks these up.
+- [ ] **Deploy the CloudKit schema to Production** before an App Store or
+      external TestFlight release: CloudKit Console → the container →
+      Schema → Deploy Schema Changes. Run a Debug build signed into iCloud
+      once first so the development schema exists. Without this, sync works
+      in development builds and silently does nothing in release ones.
 - [ ] **Privacy policy URL.** Required. The owner is hosting it on their own
       site: `docs/PRIVACY.md` is the text (fill in the contact line). Paste
       the URL into App Store Connect → App Privacy.
@@ -20,13 +38,14 @@ into App Store Connect yet.
       a Debug build with the launch argument `-TruckRouteDemoData YES`
       (replaces the simulator's data with made-up sample loads), and
       `xcrun simctl status_bar <device> override --time 9:41`.
-      The set, in order:
-      1. Route tab — summary card and map
-      2. Loads tab — a week of loads
-      3. Route stop list with arrival times and driving-limit breaks
-      4. New load form
-      5. History by week
-      6. Saved tab
+      The set, in order (retake: the Today tab is new and the Saved tab
+      has moved under + on Loads):
+      1. Today — next stop, leave-by time and Arrived / Loaded / Delivered
+      2. Lock Screen with the trip's Live Activity
+      3. Route tab — summary card and map
+      4. Loads tab — a week of loads
+      5. Invoice preview, or a scanned rate confirmation filling in a load
+      6. History — the weekly chart and miles by state
 - [ ] **Name.** The App Store Connect record is "TruckRoute Dispatch" (the
       home-screen name is "TruckRoute"). Keep, or change before submitting.
 - [ ] **Price.** Free (decided 2026-12-12) — set under Pricing and
@@ -34,12 +53,12 @@ into App Store Connect yet.
 
 ## Listing text
 
-**Subtitle** (30 max): `Plan loads, routes and pay`
+**Subtitle** (30 max): `Loads, routes, invoices, IFTA`
 
 **Promotional text** (170 max):
-> Enter the week's loads and get them in order, with real drive times,
-> arrival times that respect driving-hour limits, and what each load pays
-> per mile once the empty miles are counted.
+> Your next stop, when to leave, and whether you'll make it, right on the
+> Lock Screen. Scan a rate con to add a load, send the invoice from the dock,
+> and get miles by state for IFTA.
 
 **Description:**
 > TruckRoute plans a one-truck week. Enter your loads once and it works out
@@ -68,20 +87,39 @@ into App Store Connect yet.
 > • Share a place from Apple Maps or Google Maps straight into TruckRoute
 >
 > ON THE ROAD
+> • Today shows your next stop, when to leave and when you'll get there,
+>   and warns you early if a deadline is slipping
+> • Tap Arrived, Loaded and Delivered as you go; the times are kept
+> • Your next stop on the Lock Screen, in the Dynamic Island and in widgets
+> • Reminders when it's time to leave and when detention starts
+> • A dock timer that flags waits past free time, priced at your rate
+> • Ask Siri "What's my next stop?"
 > • Turn-by-turn directions to any stop in Apple Maps or Google Maps
-> • Share the whole route sheet as a PDF
-> • Mark loads delivered and paid; History totals them by week or customer
+>
+> PAPERWORK AND GETTING PAID
+> • Scan a rate confirmation, or pick a PDF, and the load fills itself in;
+>   it's read on your phone
+> • Keep the signed proof of delivery and receipts with each load
+> • Send an invoice PDF in one tap, with detention and the POD attached
+> • Track what's been invoiced and what's still waiting on payment
+>
+> THE NUMBERS
+> • Weekly earnings and rate-per-mile charts
+> • Miles by state for each quarter's IFTA return, exported as a spreadsheet
+> • History by week or customer, and a CSV for your accountant
 >
 > PRIVATE BY DESIGN
-> No account, no sign-up, no ads. Your loads and addresses stay on your
-> device.
+> No account, no sign-up, no ads. Your loads stay on your device and in your
+> own iCloud.
 >
 > Drive times and miles are car estimates from Apple Maps and don't account
 > for truck restrictions such as low bridges or weight limits. Always follow
 > posted restrictions and your own hours-of-service records.
 
 **Keywords** (100 max, comma-separated, no spaces needed):
-`trucking,load planner,owner operator,dispatch,route planner,rate per mile,deadhead,hos,freight,trucker`
+`trucking,load planner,owner operator,dispatch,ifta,invoice,rate per mile,deadhead,freight,trucker`
+
+(Changed 2026-12-14: "ifta" and "invoice" in, "route planner" and "hos" out, to stay under 100.)
 
 **Category:** Primary *Navigation*; secondary *Business*.
 
@@ -95,7 +133,9 @@ Answer **"No, we do not collect data from this app."**
 
 Why that's accurate: there is no server, account, analytics or advertising
 SDK. Loads, addresses and settings are stored on the device with SwiftData
-and UserDefaults. Address searches and drive-time requests go to Apple's
+and UserDefaults, and synced through the user's own private iCloud database,
+which the developer can't access; Apple doesn't count that as collection.
+Photos and scans are processed on the device. Address searches and drive-time requests go to Apple's
 MapKit service, which Apple's own guidance does not count as the developer
 collecting data. The privacy manifest (`TruckRoute/PrivacyInfo.xcprivacy`)
 declares no tracking and no collected data types, and gives reason `CA92.1`
@@ -112,5 +152,9 @@ uses only Apple's system networking (HTTPS to MapKit).
 > Loads tab and add any real address (for example "1 Infinite Loop,
 > Cupertino"), then "Add a load" with a pickup and drop-off — new addresses
 > can be added from the load form. The Route tab then plans and times the
-> week. The Share extension appears as "TruckRoute" on the share sheet in
-> Apple Maps and opens a new address filled in from the shared place.
+> week. The Today tab then shows the next stop; tap Arrived, Loaded and
+> Delivered to move through it, and Invoice on the delivered card. "Scan a
+> rate confirmation" under + on the Loads tab reads a photo or PDF on the
+> device (the camera is only used there). Siri: "What's my next stop in
+> TruckRoute". The Share extension appears as "TruckRoute" on the share sheet
+> in Apple Maps and opens a new address filled in from the shared place.

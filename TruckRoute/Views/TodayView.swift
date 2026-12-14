@@ -517,6 +517,7 @@ private struct NextStopCard: View {
                 Button("Already delivered", systemImage: "checkmark.circle") { perform(.alreadyDelivered) }
                     .buttonStyle(.bordered)
                     .tint(.orange)
+                    .foregroundStyle(.orange)
             }
         } else if trip.phase == .upcoming, projection.isLate, let arrival = projection.arrival, let deadline = stop.deadline {
             Label {
