@@ -1,5 +1,7 @@
 import Foundation
 import CoreLocation
+import MapKit
+import SwiftUI
 
 /// Which app a stop's Directions button hands off to.
 ///
@@ -38,5 +40,21 @@ enum NavigationApp: String, CaseIterable, Identifiable {
             ]
             return components.url
         }
+    }
+}
+
+extension NavigationApp {
+    /// Opens turn-by-turn directions to a stop in the chosen app.
+    @MainActor
+    func openDirections(to coordinate: CLLocationCoordinate2D, name: String, openURL: OpenURLAction) {
+        if let url = directionsURL(to: coordinate) {
+            openURL(url)
+            return
+        }
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
+        item.name = name
+        item.openInMaps(launchOptions: [
+            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving
+        ])
     }
 }

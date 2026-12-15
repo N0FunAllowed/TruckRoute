@@ -39,14 +39,19 @@ enum Currency {
         return codes
     }
 
-    /// "US Dollar ($)" and the like, for the Settings picker.
-    static func label(for code: String, locale: Locale = .current) -> String {
-        let name = locale.localizedString(forCurrencyCode: code) ?? code
+    /// "$", "CA$", "€": what goes in front of a money field.
+    static func symbol(for code: String, locale: Locale = .current) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.locale = locale
         formatter.currencyCode = code
-        let symbol = formatter.currencySymbol ?? ""
+        return formatter.currencySymbol ?? code
+    }
+
+    /// "US Dollar ($)" and the like, for the Settings picker.
+    static func label(for code: String, locale: Locale = .current) -> String {
+        let name = locale.localizedString(forCurrencyCode: code) ?? code
+        let symbol = symbol(for: code, locale: locale)
         return symbol.isEmpty ? name : "\(name) (\(symbol))"
     }
 }

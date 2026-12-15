@@ -15,7 +15,7 @@ struct RouteMapView: View {
         Map(position: $position) {
             ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
                 Marker("\(index). \(stop.placeName)", coordinate: stop.coordinate)
-                    .tint(tint(for: stop.kind))
+                    .tint(stop.kind.color)
 
                 if let polyline = stop.polyline {
                     if stop.isDeadheadLeg {
@@ -36,14 +36,6 @@ struct RouteMapView: View {
         // re-fitting at all. Identities only change when a route is replanned.
         .onChange(of: stops.map(\.id)) {
             position = .region(region)
-        }
-    }
-
-    private func tint(for kind: StopKind) -> Color {
-        switch kind {
-        case .start, .end: .gray
-        case .pickup: .blue
-        case .dropoff: .green
         }
     }
 

@@ -10,18 +10,26 @@ final class RoutePlanner {
     private(set) var isPlanning = false
     private(set) var progressNote: String?
     private(set) var errorMessage: String?
+    /// Set when the last plan found there was no connection, so the Route
+    /// tab can say why legs are missing instead of leaving it to guess.
+    private(set) var wentOffline = false
 
     /// Fingerprint of the loads and yard the current route was built from, so
     /// the Route tab can tell when what's on screen no longer matches the
     /// board. Nil when nothing has been planned yet.
     private(set) var plannedSignature: Int?
+    /// The loads the current route was planned with. A load on it that's
+    /// since been delivered is still part of the plan, not a change to it:
+    /// see `boardLoads(from:)`.
+    private(set) var plannedLoadIDs: Set<ObjectIdentifier> = []
 
     private let coordinateResolver: LoadCoordinateResolver
 
     /// When the last directions request was sent, so the next one can wait out
-    /// the remainder of `directionsInterval` rather than piling on. Pacing is
-    /// bookkeeping, not state any view should re-render for.
-    @ObservationIgnored private var lastDirectionsRequest: ContinuousClock.Instant?
+    /// the remainder of `directionsInterval` rather than piling on. Shared by
+    /// every planner: MapKit's limit is per app, and the Route tab can still be
+    /// measuring while the load form runs its own check.
+    private static var lastDirectionsRequest: ContinuousClock.Instant?
 
     init(coordinateResolver: LoadCoordinateResolver = .live) {
         self.coordinateResolver = coordinateResolver
@@ -47,15 +55,18 @@ final class RoutePlanner {
         // route as current, hiding the stale warning on a route that no longer
         // matched the board.
         let signature = Self.signature(loads: loads, homeBase: homeBase)
+        let ids = Set(loads.map(ObjectIdentifier.init))
 
         guard !loads.isEmpty else {
             route = PlannedRoute()
             plannedSignature = signature
+            plannedLoadIDs = ids
             return
         }
 
         do {
             _ = try await build(loads.map(PlanLoad.init), from: homeBase, publishing: true, signature: signature)
+            plannedLoadIDs = ids
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -75,10 +86,18 @@ final class RoutePlanner {
         publishing: Bool,
         signature: Int?
     ) async throws -> PlannedRoute {
-        if publishing { progressNote = "Looking up addresses…" }
+        if publishing {
+            progressNote = "Looking up addresses…"
+            wentOffline = false
+        }
+        isOfflineThisPlan = false
         let start: CLLocationCoordinate2D
         do {
             start = try await coordinateResolver.resolve(homeBase)
+        } catch GeocodingError.offline {
+            throw PlanningError.offline
+        } catch GeocodingError.busy {
+            throw GeocodingError.busy
         } catch {
             throw PlanningError.homeBaseNotFound(homeBase.displayName)
         }
@@ -153,6 +172,7 @@ final class RoutePlanner {
                     deadline: entry.load.pickupWindowEnd,
                     serviceDurationMinutes: entry.load.serviceDurationMinutes
                 ))
+                stops[stops.count - 1].loadID = entry.load.loadID
                 stops.append(RouteStop(
                     kind: .dropoff,
                     placeName: entry.load.dropoff?.displayName ?? "",
@@ -197,7 +217,43 @@ final class RoutePlanner {
     func clear() {
         route = nil
         plannedSignature = nil
+        plannedLoadIDs = []
         errorMessage = nil
+    }
+
+    /// Plans what's still on the board and, once it's measured, writes each
+    /// load's miles onto it, then works out its miles by state in the
+    /// background. What the Today and Route tabs run.
+    func planBoard(_ allLoads: [Load], from homeBase: Place) async {
+        stateMilesTask?.cancel()
+        let planned = allLoads.filter { !$0.isDelivered }
+        await plan(loads: planned, from: homeBase)
+        // Only from a plan that just succeeded: after a failure the route
+        // on screen is the previous one, and its miles may be stale.
+        if errorMessage == nil, let route {
+            Load.recordMiles(from: route, onto: planned)
+            stateMilesTask = Task {
+                await StateMilesRecorder.record(route: route, onto: planned)
+            }
+        }
+    }
+
+    /// Miles by state for the last plan, still being worked out. Cancelled
+    /// by the next plan, which starts its own.
+    @ObservationIgnored private var stateMilesTask: Task<Void, Never>?
+
+    /// The loads a plan of the board would cover now: everything not yet
+    /// delivered, plus anything delivered since the current route was
+    /// planned. Delivering a load on the route is working through the plan,
+    /// not changing it, so it mustn't make the route look stale.
+    func boardLoads(from allLoads: [Load]) -> [Load] {
+        allLoads.filter { !$0.isDelivered || plannedLoadIDs.contains(ObjectIdentifier($0)) }
+    }
+
+    /// The board has moved on since the route was planned.
+    func isStale(allLoads: [Load], homeBase: Place, rules: DrivingRules?) -> Bool {
+        guard let plannedSignature else { return false }
+        return plannedSignature != Self.signature(loads: boardLoads(from: allLoads), homeBase: homeBase, rules: rules)
     }
 
     func dismissError() {
@@ -207,21 +263,30 @@ final class RoutePlanner {
     /// A fingerprint of everything a plan depends on.
     ///
     /// Compared against `plannedSignature` to spot a route that's gone stale:
-    /// editing a load's times, swapping an address, marking one delivered or
-    /// adding a new one all leave the old plan on screen looking authoritative
-    /// when it no longer describes the week.
+    /// editing a load's times, swapping an address or adding a new one all
+    /// leave the old plan on screen looking authoritative when it no longer
+    /// describes the week. Delivery isn't part of it: which loads are on the
+    /// board is decided by `boardLoads(from:)`, and a load delivered off the
+    /// route is just progress through it.
     ///
     /// Per-load hashes are sorted before being combined so the result doesn't
     /// depend on the order the query happened to return. It's only ever
     /// compared with another value from the same process, which is all
     /// `Hasher` guarantees.
     ///
-    /// Models are identified by object, not `persistentModelID`: a load that
+    /// Loads are identified by object, not `persistentModelID`: a load that
     /// hasn't been saved yet carries a temporary ID that changes when SwiftData
     /// autosaves, which it often does mid-plan. Hashing that ID made the very
-    /// first plan after adding a load report itself stale. One model context
-    /// hands back the same instance for a given row, so object identity is
-    /// stable for as long as the comparison needs it.
+    /// first plan after adding a load report itself stale. Every screen that
+    /// asks holds the loads in a query, so the context hands back the same
+    /// instance for a given row for as long as the comparison needs it.
+    ///
+    /// Places are identified by what's in them instead. A place reached only
+    /// through a load's `pickup` isn't held by anything, and SwiftData hands
+    /// back a fresh object for it on each read, so its identity drifted and
+    /// the route on the Today tab called itself stale a moment after it was
+    /// planned. Two places with the same name and address route the same
+    /// anyway.
     /// `rules` is part of it because turning driving-hour limits on or off
     /// changes every arrival time, so a route planned the other way is stale.
     static func signature(loads: [Load], homeBase: Place, rules: DrivingRules? = DrivingRules.current()) -> Int {
@@ -229,8 +294,8 @@ final class RoutePlanner {
         for load in loads {
             var hasher = Hasher()
             hasher.combine(ObjectIdentifier(load))
-            hasher.combine(load.pickup.map(ObjectIdentifier.init))
-            hasher.combine(load.dropoff.map(ObjectIdentifier.init))
+            hasher.combine(load.pickup?.displayName)
+            hasher.combine(load.dropoff?.displayName)
             hasher.combine(load.pickup?.address)
             hasher.combine(load.dropoff?.address)
             hasher.combine(load.pickupDate)
@@ -241,12 +306,11 @@ final class RoutePlanner {
             hasher.combine(load.serviceDurationMinutes)
             hasher.combine(load.rate)
             hasher.combine(load.extraCost)
-            hasher.combine(load.isDelivered)
             perLoad.append(hasher.finalize())
         }
 
         var hasher = Hasher()
-        hasher.combine(ObjectIdentifier(homeBase))
+        hasher.combine(homeBase.displayName)
         hasher.combine(homeBase.address)
         hasher.combine(rules != nil)
         for value in perLoad.sorted() {
@@ -294,9 +358,18 @@ final class RoutePlanner {
 
     /// Shared by every planner in the app, so the load form's check reuses
     /// the drives the Route tab already measured instead of asking again.
-    private static var legCache: [String: MeasuredLeg] = [:]
+    /// Starts from what earlier launches measured (see `LegStore`), so
+    /// replanning an unchanged week after the app was closed is immediate
+    /// and asks MapKit for nothing.
+    private static var legCache: [String: MeasuredLeg] = LegStore.shared.load().mapValues {
+        MeasuredLeg(
+            travelTime: $0.travelTime,
+            distance: $0.distance,
+            polyline: MKPolyline(coordinates: $0.coordinates, count: $0.coordinates.count)
+        )
+    }
 
-    private static func legKey(_ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D) -> String {
+    nonisolated static func legKey(_ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D) -> String {
         // About a metre of precision: the same place geocodes to the same spot.
         String(format: "%.5f,%.5f>%.5f,%.5f", from.latitude, from.longitude, to.latitude, to.longitude)
     }
@@ -313,12 +386,36 @@ final class RoutePlanner {
     /// progress per leg.
     private static let directionsInterval: Duration = .milliseconds(1_250)
 
+    /// Once one request has failed for want of a connection, the rest of
+    /// this plan doesn't try: each would otherwise sit through both attempts
+    /// and their waits, several seconds a leg, before giving up the same way.
+    @ObservationIgnored private var isOfflineThisPlan = false
+
+    /// Whether a directions failure means there's no connection at all, as
+    /// opposed to a road route not existing or MapKit throttling.
+    nonisolated static func isOffline(_ error: Error) -> Bool {
+        let offlineCodes: Set<Int> = [
+            NSURLErrorNotConnectedToInternet,
+            NSURLErrorNetworkConnectionLost,
+            NSURLErrorDataNotAllowed,
+            NSURLErrorCannotFindHost,
+            NSURLErrorInternationalRoamingOff,
+        ]
+        var current: NSError? = error as NSError
+        while let error = current {
+            if error.domain == NSURLErrorDomain, offlineCodes.contains(error.code) { return true }
+            current = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return false
+    }
+
     private func drivingRoute(
         from source: CLLocationCoordinate2D,
         to destination: CLLocationCoordinate2D
     ) async -> MeasuredLeg? {
         let key = Self.legKey(source, destination)
         if let known = Self.legCache[key] { return known }
+        guard !isOfflineThisPlan else { return nil }
 
         // Two attempts: one paced normally, and if that was refused anyway, one
         // after a longer wait. Backing off further would cost more than the leg
@@ -331,13 +428,29 @@ final class RoutePlanner {
             request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
             request.transportType = .automobile
 
-            if let route = try? await MKDirections(request: request).calculate().routes.first {
+            let response: MKDirections.Response
+            do {
+                response = try await MKDirections(request: request).calculate()
+            } catch {
+                if Self.isOffline(error) {
+                    isOfflineThisPlan = true
+                    wentOffline = true
+                    return nil
+                }
+                continue
+            }
+            if let route = response.routes.first {
                 let leg = MeasuredLeg(
                     travelTime: route.expectedTravelTime,
                     distance: route.distance,
                     polyline: route.polyline
                 )
                 Self.legCache[key] = leg
+                LegStore.shared.remember(key: key, leg: StoredLeg(
+                    travelTime: leg.travelTime,
+                    distance: leg.distance,
+                    polyline: leg.polyline
+                ))
                 return leg
             }
         }
@@ -345,27 +458,31 @@ final class RoutePlanner {
     }
 
     /// Sleeps until at least `directionsInterval` (plus `extra`) has passed
-    /// since the last directions request, then marks this moment as the latest.
+    /// since the last directions request from any planner.
     private func pace(extra: Duration) async {
         let gap = Self.directionsInterval + extra
-        if let last = lastDirectionsRequest {
-            let waited = ContinuousClock.now - last
-            if waited < gap {
-                try? await Task.sleep(for: gap - waited)
-            }
+        let now = ContinuousClock.now
+        // Claims the next slot before sleeping, so a second planner waiting
+        // at the same time queues behind this one instead of firing with it.
+        let slot = Self.lastDirectionsRequest.map { max(now, $0 + gap) } ?? now
+        Self.lastDirectionsRequest = slot
+        if slot > now {
+            try? await Task.sleep(until: slot, clock: .continuous)
         }
-        lastDirectionsRequest = ContinuousClock.now
     }
 }
 
 /// Why a plan couldn't be made at all, as opposed to a load being left out.
 enum PlanningError: LocalizedError {
     case homeBaseNotFound(String)
+    case offline
 
     var errorDescription: String? {
         switch self {
         case .homeBaseNotFound(let name):
-            "Couldn't find the address for \(name), your home base."
+            "Couldn't find the address for \(name), your home base. Check it on the Addresses tab."
+        case .offline:
+            "Couldn't reach Apple Maps, which planning needs for addresses and drive times. Check your connection, or wait a minute and try again."
         }
     }
 }

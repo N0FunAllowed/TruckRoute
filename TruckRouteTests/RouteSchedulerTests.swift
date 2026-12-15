@@ -85,6 +85,67 @@ final class RouteSchedulerTests: XCTestCase {
         XCTAssertEqual(arrival, date(2, RouteScheduler.defaultDayStartHour, 30))
     }
 
+    // MARK: Leaving in time for the first stop
+
+    /// A 6 a.m. appointment an hour from the yard means leaving at five, not
+    /// at the usual eight and turning up three hours late.
+    func testAnEarlyFirstWindowMeansLeavingEarlyEnoughToMakeIt() throws {
+        let stops = [
+            stop(.start),
+            stop(.pickup, day: date(0, 0), windowStart: date(0, 6), deadline: date(0, 6, 30), travelTime: 3600),
+        ]
+
+        let scheduled = schedule(stops)
+
+        XCTAssertEqual(try XCTUnwrap(scheduled[0].scheduledDeparture), date(0, 5))
+        XCTAssertEqual(try XCTUnwrap(scheduled[1].scheduledArrival), date(0, 6))
+        XCTAssertFalse(scheduled[1].isLate)
+    }
+
+    func testTheYardDepartureIsTheUsualHourWhenTheFirstStopSetsNoTime() throws {
+        let stops = [
+            stop(.start),
+            stop(.pickup, day: date(0, 0), travelTime: 1800),
+        ]
+
+        let scheduled = schedule(stops)
+
+        XCTAssertEqual(
+            try XCTUnwrap(scheduled[0].scheduledDeparture),
+            date(0, RouteScheduler.defaultDayStartHour)
+        )
+    }
+
+    func testNoYardDepartureIsGivenWhenTheFirstDriveIsUnknown() {
+        let stops = [
+            stop(.start),
+            stop(.pickup, day: date(0, 0), windowStart: date(0, 6), travelTime: nil),
+        ]
+
+        let scheduled = schedule(stops)
+
+        XCTAssertNil(scheduled[0].scheduledDeparture)
+    }
+
+    /// Each later day's first stop is made the same way, leaving from
+    /// wherever the truck spent the night.
+    func testALaterDaysEarlyFirstWindowIsMadeToo() throws {
+        let stops = [
+            stop(.start),
+            stop(.pickup, day: date(0, 0), travelTime: 3600),
+            stop(.dropoff, day: date(0, 0), travelTime: 3600),
+            // Opens 06:00 the next day, half an hour away: leave at 05:30.
+            stop(.pickup, day: date(1, 0), windowStart: date(1, 6), deadline: date(1, 7), travelTime: 1800),
+        ]
+
+        let scheduled = schedule(stops)
+
+        XCTAssertEqual(try XCTUnwrap(scheduled[3].scheduledArrival), date(1, 6))
+        XCTAssertFalse(scheduled[3].isLate)
+        // Only the first day sets off from the yard.
+        XCTAssertEqual(try XCTUnwrap(scheduled[0].scheduledDeparture), date(0, 8))
+    }
+
     // MARK: Multi-day routes
 
     func testASecondDayResetsTheClockRatherThanContinuingFromTheFirst() throws {
@@ -368,5 +429,39 @@ final class RouteSchedulerTests: XCTestCase {
 
         let route = PlannedRoute(stops: schedule(stops))
         XCTAssertEqual(route.stopsWithUnknownSchedule, 2)
+    }
+}
+
+// MARK: Leave times for Today
+
+extension RouteSchedulerTests {
+    /// Today's "leave by" is when the drive to a stop starts, and the leg
+    /// is how long it takes, so a late start can be projected forward.
+    func testEachMeasuredStopKnowsWhenToLeaveForItAndHowLongTheDriveIs() throws {
+        let stops = [
+            stop(.start),
+            stop(.pickup, day: date(0, 0), windowStart: date(0, 6), deadline: date(0, 6, 30), travelTime: 3600),
+            stop(.dropoff, day: date(0, 0), serviceDurationMinutes: 0, travelTime: 5400),
+        ]
+
+        let scheduled = schedule(stops)
+
+        XCTAssertEqual(scheduled[1].scheduledLeave, date(0, 5))
+        XCTAssertEqual(scheduled[1].legDuration, 3600)
+        XCTAssertEqual(scheduled[2].scheduledLeave, date(0, 6))
+        XCTAssertEqual(scheduled[2].legDuration, 5400)
+    }
+
+    func testAnUnmeasuredDriveHasNoLeaveTime() {
+        let stops = [
+            stop(.start),
+            stop(.pickup, day: date(0, 0), windowStart: date(0, 6), travelTime: 3600),
+            stop(.dropoff, day: date(0, 0)),
+        ]
+
+        let scheduled = schedule(stops)
+
+        XCTAssertNil(scheduled[2].scheduledLeave)
+        XCTAssertNil(scheduled[2].legDuration)
     }
 }

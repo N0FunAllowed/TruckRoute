@@ -25,6 +25,24 @@ enum Format {
         date.formatted(.dateTime.weekday(.wide).month().day())
     }
 
+    /// A day as a list heading: "Today · Saturday, Dec 12" for yesterday,
+    /// today and tomorrow, so the loads that matter right now stand out from the week.
+    static func dayHeading(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        let full = date.formatted(.dateTime.weekday(.wide).month().day())
+        if calendar.isDate(date, inSameDayAs: now) {
+            return String(localized: "Today · \(full)")
+        }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+           calendar.isDate(date, inSameDayAs: tomorrow) {
+            return String(localized: "Tomorrow · \(full)")
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(date, inSameDayAs: yesterday) {
+            return String(localized: "Yesterday · \(full)")
+        }
+        return full
+    }
+
     /// A scheduled time, with the weekday added whenever it doesn't fall on
     /// the operating day the stop is listed under. A drop-off that doesn't
     /// open until the next afternoon, or work that runs past midnight, would
@@ -42,6 +60,15 @@ enum Format {
         locale: Locale = .current
     ) -> String {
         amount.formatted(.currency(code: currency).precision(.fractionLength(0)).locale(locale))
+    }
+
+    /// To the cent, for an invoice.
+    static func exactMoney(
+        _ amount: Double,
+        currency: String = Currency.current,
+        locale: Locale = .current
+    ) -> String {
+        amount.formatted(.currency(code: currency).precision(.fractionLength(2)).locale(locale))
     }
 
     static func rate(

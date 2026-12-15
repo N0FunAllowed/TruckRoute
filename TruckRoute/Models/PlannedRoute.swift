@@ -1,6 +1,7 @@
 import Foundation
 import CoreLocation
 import MapKit
+import SwiftUI
 
 enum StopKind {
     case start
@@ -14,6 +15,15 @@ enum StopKind {
         case .pickup: "Pick up"
         case .dropoff: "Drop off"
         case .end: "Back to yard"
+        }
+    }
+
+    /// The stop's colour on the map and in the stop list.
+    var color: Color {
+        switch self {
+        case .start, .end: .gray
+        case .pickup: .blue
+        case .dropoff: .green
         }
     }
 }
@@ -82,6 +92,12 @@ struct RouteStop: Identifiable {
     /// and nil when `hasUnknownSchedule` is true.
     var scheduledArrival: Date?
     var scheduledDeparture: Date?
+    /// When the truck sets off for this stop — from the stop before, or at
+    /// the start of the day — and how long the drive takes, any required
+    /// break or rest included. Arrival is `scheduledLeave + legDuration`,
+    /// before any wait for the stop to open. Nil when the drive is unknown.
+    var scheduledLeave: Date?
+    var legDuration: TimeInterval?
     /// True when the scheduled arrival is after `deadline`. Always false when
     /// the schedule is unknown — an arrival nobody can work out isn't late,
     /// and it certainly isn't on time.

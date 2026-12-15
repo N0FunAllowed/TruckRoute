@@ -5,6 +5,8 @@ import SwiftData
 struct SavedLoadsView: View {
     /// Called after loads are added, so the app can show them.
     var onAdded: () -> Void = {}
+    /// Shown as a sheet from the Loads tab, so it needs its own way out.
+    var showsDoneButton = false
 
     @Environment(\.modelContext) private var context
     @Query private var saved: [SavedLoad]
@@ -29,7 +31,7 @@ struct SavedLoadsView: View {
                     ContentUnavailableView {
                         Label("No saved loads", systemImage: "star")
                     } description: {
-                        Text("Keep the loads you run again and again — same places, times and pay — and add them to any day in a couple of taps. Add one here, or tap Save for reuse on any load.")
+                        Text("Keep the loads you run again and again — same places, times and pay — and add them to any day in a couple of taps. Add one here, or touch and hold a load on the Loads tab and choose Save for reuse.")
                     } actions: {
                         Button("Add a saved load") { isAdding = true }
                     }
@@ -41,6 +43,11 @@ struct SavedLoadsView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add saved load", systemImage: "plus") { isAdding = true }
+                }
+                if showsDoneButton {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done", action: onAdded)
+                    }
                 }
             }
             .sheet(isPresented: $isAdding) {
@@ -99,7 +106,7 @@ struct SavedLoadsView: View {
                     }
                 }
             } footer: {
-                Text("Tap one to add it to Loads. Swipe right to edit it.")
+                Text("Tap one to add it to Loads. Swipe right, or touch and hold, to edit it.")
             }
         }
     }
@@ -118,13 +125,23 @@ private struct SavedLoadRow: View {
         VStack(alignment: .leading, spacing: 4) {
             // Without a name the places below already say it.
             if let title = saved.title {
-                Text(title).font(.headline)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(.headline)
+                    Spacer(minLength: 8)
+                    if let rate = saved.rate {
+                        Text(Format.money(rate))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.green)
+                    }
+                }
             }
             Label(saved.pickup?.displayName ?? "No pickup set", systemImage: "arrow.up.circle")
+                .accessibilityLabel(saved.pickup.map { "Pick up at \($0.displayName)" } ?? "No pickup set")
             Label(saved.dropoff?.displayName ?? "No drop-off set", systemImage: "arrow.down.circle")
+                .accessibilityLabel(saved.dropoff.map { "Drop off at \($0.displayName)" } ?? "No drop-off set")
             HStack(spacing: 6) {
                 Text(saved.scheduleSummary)
-                if let rate = saved.rate {
+                if let rate = saved.rate, saved.title == nil {
                     Text(Format.money(rate)).foregroundStyle(.green)
                 }
             }
@@ -162,7 +179,7 @@ private struct AddSavedLoadSheet: View {
     private var alreadyThere: [Date] {
         drafts.filter { draft in
             loads.contains {
-                $0.pickup === draft.pickup && $0.dropoff === draft.dropoff
+                draft.pickup?.isSame(as: $0.pickup) == true && draft.dropoff?.isSame(as: $0.dropoff) == true
                     && abs($0.pickupDate.timeIntervalSince(draft.pickupDate)) < 60
             }
         }

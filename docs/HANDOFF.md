@@ -6,7 +6,7 @@ Verified live against GitHub and the local checkout on **2026-10-05**.
 
 An iOS app (SwiftUI + SwiftData + MapKit, iOS 17+) for a one-truck operation: enter the week's loads, get them ordered into a route with real drive times and arrival times, and see what each load actually pays per mile. Built from scratch in this repo with the owner, one request at a time.
 
-**"Dead simple" is the owner's stated goal** and has decided several scope calls. Invoicing, IFTA, ELD/hours-of-service, multi-driver, accounts and backend sync are deliberately excluded — see README "Scope". Don't add them unasked.
+**"Dead simple" is the owner's stated goal** and has decided several scope calls. ELD, multi-driver, accounts and a backend are deliberately excluded — see README "Scope". Don't add them unasked. (Invoicing, IFTA miles and iCloud sync were on that list until the owner asked for them on 2026-12-14; see the update at the end.)
 
 ## Four things that will bite you immediately
 
@@ -162,3 +162,58 @@ Built from the comparison with similar apps (trucker load-profit and route tools
 - `LoadDraft` is now the plain-value form of a load. The load form builds one, and its schedule checks moved onto it (`LoadFormView.endsAfter` forwards there).
 - **Settings left the tab bar** for a gear on the Loads screen, keeping five tabs so iOS doesn't add a "More" tab. The owner chose this.
 - PR #8 and issue #7 were closed at the owner's request.
+
+## Update, 2026-12-12: release polish (PR #13)
+
+An overnight pass for a first App Store submission. Build 11 is on TestFlight; later commits are in the PR.
+
+- **First run:** the Loads tab's empty state is a "Plan your week" guide with Set home base / Add a load. `HomeBasePicker` (address picker → `Place.makeHomeBase`) is used from Settings, Loads and Route. Adding an address from any picker selects it and closes the picker.
+- **Unsaved edits:** `.cancelButton(hasChanges:)` (`Views/DiscardChanges.swift`) on the load, saved load and address forms: asks before discarding, blocks swipe-down while there are changes.
+- **Route remembers:** `LegStore` keeps measured drives in Caches/MeasuredLegs.json (14 days, ≤400 legs, ≤400 points each); `RoutePlanner.legCache` starts from it. The Route tab plans by itself when it has nothing on screen.
+- **Offline:** geocoder errors become `GeocodingError.offline/.notFound`; the first directions request that fails for want of a connection (`RoutePlanner.isOffline`) stops the rest of that plan from trying, and the Route tab shows a "No internet connection" banner.
+- **Route sheet PDF** redesigned: totals panel, stops grouped by day with a time column, page footer, no split stops.
+- **History → CSV** (`HistoryCSV`, formula-safe). The share extension's activation rule now excludes files and delimited text, so it doesn't offer itself for the CSV.
+- **Release files:** `PrivacyInfo.xcprivacy`, `docs/APP_STORE.md` (listing draft + owner to-do), `docs/PRIVACY.md`, draft screenshots in `docs/screenshots/iphone-6.9/`.
+- **Sample data:** Debug builds only, launch argument `-TruckRouteDemoData YES` (replaces the store). Not compiled into Release.
+
+Owner decisions (2026-12-12): v1 is iPhone-only and free; the owner hosts the privacy and support pages; the share extension keeps opening the app directly (if App Review objects, switch it to saving the place for the app to pick up on next launch). What's still to do is listed at the top of `docs/APP_STORE.md`.
+
+## Update, 2026-12-13: review fixes
+
+A pass through the app as a new user would meet it, after build 14.
+
+- **Arrival times:** `RouteScheduler` starts each operating day in time to reach its first stop as it opens (`dayStart(reaching:)`, which allows for any break the drive needs under the driving limits), and only falls back to 08:00 when that stop has no opening time or no measured drive. The yard's start stop now carries `scheduledDeparture`, shown as "Leave Mon 7:16 AM" on the Route tab and in the PDF's time column.
+- **Address search:** `AddressCompleter.bias(toward:)` leans suggestions toward the address being edited or the home base (about 6°), and in the map picker toward the visible map (at least 2°). Before this, results followed the phone's guessed location: in the simulator, California.
+- **Picked addresses:** `PickedAddress` builds one line without the country. When Apple Maps resolves "2100 Swift Rd" to just the street, the number is kept and the form warns that the pin may be off. A name filled in from one pick is replaced by the next, and a street address no longer becomes its own name.
+- **Address form:** suggestions (at most 6) sit directly under the Address field instead of below the footer, where the keyboard hid them. "Couldn't find" says what to try, and Find on the map opens already searching for what was typed.
+- **First run:** `HomeBaseSheet` opens straight on the address form ("Home Base") when the address book is empty.
+- **Load forms:** Rate and Extra costs use the shared `MoneyField` (`Views/MoneyField.swift`) beside a label with the currency symbol. "Time on site" moved out of the Pickup section and is now "Time at each stop", with a footer saying it covers loading and unloading.
+- **Route tab:** when no running cost is set there's a "Set your cost per mi" button that opens Settings as a sheet.
+- **Not changed:** some places aren't in Apple's data under the name a driver uses ("Walmart Elwood" finds nothing; "Walmart Distribution" finds the Elwood DC first). The drop-off picker doesn't mark the chosen pickup. `docs/PROJECT_BRIEF.md` still describes the original prototype.
+
+## Update, 2026-12-14: premium features (PR #13)
+
+The owner asked for everything on the "make it feel premium" list except truck routing. All of it is in, tested in the simulator and by 224 unit tests (`xcodebuild test` passes). **Build 16 can't be archived until the owner registers the App Group and iCloud container**: see the top of `docs/APP_STORE.md`.
+
+- **Today tab** (`Views/TodayView.swift`, `Models/TripProgress.swift`): the next stop with leave-by and projected arrival, Navigate, and one primary button that steps through Arrived → Loaded → Arrived → Delivered → Back at yard. Times land on `Load` (`headedToPickupAt`, `arrivedAtPickup`, `leftPickup`, `arrivedAtDropoff`, `deliveredAt`). `TripProgress.state` turns route + recorded times into phases; `projectedArrivals` carries a late start forward through the day. A stop planned for an earlier day offers "Already delivered". The Saved tab moved under + on Loads.
+- **Lock Screen, Dynamic Island, widgets** (`TruckRouteWidgets/`, `TripShared/`): the app writes `TripSnapshot` to `trip.json` in the App Group (`TripSync.update`), the widget extension reads it. `LiveTrip` starts/updates/ends the Live Activity. `TripSyncer` (in `TruckRouteApp.swift`) re-syncs on any change and every minute.
+- **Reminders** (`TripReminders.plan`): leave-by, "deadline slipping" and "detention starts" as local, time-sensitive notifications, id prefix `trip.`.
+- **iCloud** (`makeContainer(iCloud:)`): every `@Model` property has an inline default and every relationship is optional with an explicit inverse, as CloudKit requires. **Test containers must pass `cloudKitDatabase: .none`**: now that the app has the iCloud entitlement, a plain in-memory `ModelConfiguration` turns on CloudKit mirroring and crashes on save ("No eligible connection available").
+- **Rate con scan** (`RateConParser`, `TextRecognizer`, `RateConScanSheet`): camera (VisionKit, device only), photo or PDF → Vision OCR on the device → load number, rate, broker, pickup and delivery with times → a pre-filled load form that says what it couldn't find. The document is kept on the load.
+- **Paperwork and invoices** (`LoadDocument`, `DocumentCapture.swift`, `InvoiceRenderer`, `InvoiceSheet`): documents use `.externalStorage`. Invoice numbers count up from 1001 (`BusinessInfo.takeInvoiceNumber`) and stick to the load. Detention lines appear when a rate per hour is set.
+- **Miles by state** (`StateMileage`, `StateMilesRecorder`, `StateMilesReport`, `StateMilesView`): after each plan, points every 25 km along each leg's stored path are reverse-geocoded (`GeocodingService.jurisdiction(at:)`, paced at one a second), crossings found by halving to 3 km, scaled to MapKit's distance, and written to `Load.stateMiles` / `homeRunStateMiles`. Per-leg answers are cached in Caches/StateMiles.json. History → Miles by state shows a quarter and exports CSV in miles and km. On iOS 26 the state only comes from `MKMapItem.placemark` (deprecated), hence one deprecation warning.
+- **History**: a 12-week chart (pay bars or $/mi line, tap to read a week), invoice action and "Invoice 1006 sent Dec 12 · 2 days ago" on unpaid loads.
+- **Siri / Shortcuts** (`Services/TripIntents.swift`): "What's my next stop in TruckRoute" reads the snapshot; "Open today".
+- **Not verified on a device**: VisionKit's document camera, widgets placed on a real home screen, iCloud sync between two phones, notification delivery. The Live Activity was seen on the simulator's Lock Screen.
+
+## Update, 2026-12-14 (later): fuel, getting paid, broker updates, Lock Screen steps (PR #13)
+
+The owner said "implement whatever else you think would be great". Four things went in, each checked in the simulator:
+
+- **Fuel log and IFTA fuel** (`Models/FuelPurchase.swift`, `Services/FuelReceiptParser.swift`, `Views/FuelLogView.swift`): fill-ups by quarter under History → Fuel log, and "Log fuel" in Today's ⋯ menu. A receipt photo, scan or PDF is read on the device. The reader takes the diesel line (not DEF or reefer fuel), the volume, the price, the fuel total and the state or province from the "City, ST 12345" line. Fuel is stored in **litres** and shown as gallons or litres to match the distance setting. `StateMilesReport` now takes the quarter's fill-ups. It shows fuel bought per state, the average mpg, the fuel used per state (that state's miles ÷ average) and net taxable fuel (used − bought; a negative figure is a credit). The screen is now titled "Fuel tax (IFTA)" and the CSV has Taxable / Tax-Paid / Net columns. Fill-ups with no state are counted separately rather than guessed.
+- **Getting paid** (`Models/Payments.swift`): when an invoice is shared, `recordInvoiceSent` stores the due date, worked out from the load's terms ("Net 30", "Net-45", "Due on receipt"). `PaymentStatus` sorts History's unpaid list with overdue first, in red ("Overdue 49 days · was due Oct 26"); the header adds "$500 overdue". `Load.paidAt` is set by the paid toggles. By customer shows "Pays in about N days". The **overdue-invoice reminder** (Settings, on by default) fires at 9:00 the morning after the due date, id prefix `invoice.`, and isn't time-sensitive.
+- **Broker updates** (`Models/CheckCall.swift`, `Views/MailComposer.swift`): a load has a broker phone and email, typed in or read off the rate con. Read in this order: billing / AP addresses first, then the top of the page, skipping carrier lines. The ⋯ on Today's card has a Broker section: Call, Text update, Email update and Share update. The text is written for the moment, e.g. "Load #HB48213: On the way to pickup at Prairie Foods DC, Aurora, IL 60505. ETA 10:57 AM.". It adds lateness against the appointment and detention when either applies. A delivered load gets "Tell the broker". The invoice sheet can **email the invoice PDF straight to the broker** through Mail (only offered when the phone can send mail; the simulator can't).
+- **Lock Screen steps** (`TripShared/TripStepIntent.swift`, `Services/TripStepRunner.swift`): the Live Activity and the expanded Dynamic Island have the same one button as Today: Arrived / Loaded / Delivered / Back at yard. It's a `LiveActivityIntent`, so it runs in the app's process without opening the app. The app installs the handler at launch (`TripStepRunner.install`). The snapshot carries each stop's load as a base64 `PersistentIdentifier` (`LoadKey`). After a tap the runner records the time on the load, saves, and moves the activity on at once from the snapshot (`TripSnapshot.advanced`), so the Lock Screen doesn't wait for the next sync. A second tap on a stale button is ignored. Checked on the simulator: Arrived in the Dynamic Island → "At the dock 0:01" with Loaded, and Today showed the arrival.
+- **Demo data** has broker contacts, load numbers, invoices 1001–1006 (1001 overdue), paid dates and four fill-ups.
+- **Not verified**: Mail compose and Messages (the simulator has neither), the document camera, and the step buttons on a locked device (on the simulator they were tapped from the Dynamic Island).
+- **Schema**: `FuelPurchase` is new, and `Load` and `SavedLoad` have new fields (`brokerPhone`, `brokerEmail`, `invoiceDueAt`, `paidAt`). All have defaults, so the local store migrates by itself. **The CloudKit schema must be deployed to production again** before a TestFlight/App Store build syncs them.
