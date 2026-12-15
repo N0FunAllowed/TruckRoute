@@ -37,6 +37,8 @@ struct TripLiveActivity: Widget {
                             }
                             .font(.caption)
                         }
+                        StepButton(stop: stop)
+                            .padding(.top, 6)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -73,12 +75,38 @@ private struct TimeBadge: View {
     }
 }
 
+/// Arrived, Loaded, Delivered or Back at yard, done from the Lock Screen.
+/// Only for a stop the app has said which load it belongs to.
+private struct StepButton: View {
+    let stop: TripSnapshot.Stop
+
+    var body: some View {
+        if stop.loadID != nil || stop.kind == .yard {
+            let step = stop.nextStep
+            Button(intent: TripStepIntent(stop: stop)) {
+                Label(step.title, systemImage: step.symbol)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(stop.kind == .yard ? .gray : stop.kind.color)
+        }
+    }
+}
+
 private struct LockScreenTripView: View {
     let state: TripActivityAttributes.ContentState
 
     var body: some View {
+        VStack(spacing: 10) {
+            summary
+            StepButton(stop: state.stop)
+        }
+    }
+
+    private var summary: some View {
         let stop = state.stop
-        HStack(alignment: .center, spacing: 12) {
+        return HStack(alignment: .center, spacing: 12) {
             Image(systemName: stop.symbol)
                 .font(.system(size: 34))
                 .foregroundStyle(stop.kind.color)

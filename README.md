@@ -64,13 +64,17 @@ second per address.
   taking.
 - **Today tab** — the next stop, when to leave and when you'll get there,
   with Arrived / Loaded / Delivered as you go, a detention timer, and the
-  same on the Lock Screen, in the Dynamic Island and in widgets. Reminders
-  to leave and late warnings are local notifications.
+  same on the Lock Screen, in the Dynamic Island and in widgets (where the
+  button works too). Reminders to leave and late warnings are local
+  notifications. Call, text or email the broker an update with the ETA.
 - **Paperwork** — scan a rate confirmation (photo or PDF, read on the phone)
-  to fill in a load; keep the POD and receipts with it; send an invoice PDF.
+  to fill in a load; keep the POD and receipts with it; send an invoice PDF,
+  or email it to the broker. Overdue invoices are flagged and reminded.
+- **Fuel log** — fill-ups by quarter; a receipt photo fills in gallons,
+  price and state.
 - **History tab** — what delivered loads earned by week or customer, a
-  12-week chart, what's waiting on payment, and miles by state per quarter
-  for IFTA.
+  12-week chart, what's waiting on payment and how fast each customer pays,
+  and miles and fuel by state per quarter for IFTA.
 - **Settings** (the gear on Loads) — your yard, costs, units, reminders,
   detention terms, invoice details and iCloud sync.
 

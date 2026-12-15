@@ -21,6 +21,8 @@ struct LoadDraft: Equatable {
     /// The broker's load number. Not kept by saved loads: it's different
     /// every run.
     var loadNumber = ""
+    var brokerPhone = ""
+    var brokerEmail = ""
 
     /// Concise, in-form validation for the handful of ways a schedule can
     /// contradict itself. Nil means it's fine to save.
@@ -77,7 +79,9 @@ extension Load {
             notes: notes,
             rate: rate,
             extraCost: extraCost,
-            loadNumber: loadNumber
+            loadNumber: loadNumber,
+            brokerPhone: brokerPhone,
+            brokerEmail: brokerEmail
         )
     }
 
@@ -95,6 +99,8 @@ extension Load {
         rate = draft.rate
         extraCost = draft.extraCost
         loadNumber = draft.loadNumber
+        brokerPhone = draft.brokerPhone
+        brokerEmail = draft.brokerEmail
     }
 }
 
@@ -121,6 +127,9 @@ final class SavedLoad {
     var notes: String = ""
     var rate: Double? = nil
     var extraCost: Double? = nil
+    /// The same broker contact each run, unlike the load number.
+    var brokerPhone: String = ""
+    var brokerEmail: String = ""
     var createdAt: Date = Date.now
     /// When it was last turned into a load; the list puts recent ones first.
     var lastUsedAt: Date? = nil
@@ -193,6 +202,8 @@ final class SavedLoad {
         notes = draft.notes
         rate = draft.rate
         extraCost = draft.extraCost
+        brokerPhone = draft.brokerPhone
+        brokerEmail = draft.brokerEmail
     }
 
     /// The load this would be with its pickup on `day`.
@@ -209,7 +220,9 @@ final class SavedLoad {
             serviceDurationMinutes: serviceDurationMinutes,
             notes: notes,
             rate: rate,
-            extraCost: extraCost
+            extraCost: extraCost,
+            brokerPhone: brokerPhone,
+            brokerEmail: brokerEmail
         )
         if let start = deliveryWindowStartMinute, let end = deliveryWindowEndMinute {
             draft.deliveryWindowStart = date(start)

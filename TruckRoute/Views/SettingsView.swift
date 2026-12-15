@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(DrivingRules.storageKey) private var followsDrivingRules = true
     @AppStorage(ReminderSettings.enabledKey) private var remindersEnabled = true
     @AppStorage(ReminderSettings.leadMinutesKey) private var leadMinutes = ReminderSettings.defaultLeadMinutes
+    @AppStorage(ReminderSettings.overdueInvoicesKey) private var overdueInvoiceReminders = true
     @AppStorage(LiveTrip.enabledKey) private var liveActivityEnabled = true
     @AppStorage(DetentionPolicy.freeHoursKey) private var freeHours = DetentionPolicy.defaultFreeHours
     @AppStorage(DetentionPolicy.rateKey) private var detentionRate = 0.0
@@ -153,11 +154,12 @@ struct SettingsView: View {
                             }
                         }
                     }
+                    Toggle("Overdue invoices", isOn: $overdueInvoiceReminders)
                     Toggle("Trip on the Lock Screen", isOn: $liveActivityEnabled)
                 } header: {
                     Text("On the road")
                 } footer: {
-                    Text("Reminders: before it's time to leave for a stop, before the last moment to leave and still make a deadline, and when detention starts. The Lock Screen and Dynamic Island show the next stop once you start the day on the Today tab.")
+                    Text("Reminders: before it's time to leave for a stop, before the last moment to leave and still make a deadline, and when detention starts. Overdue invoices: the morning after an invoice falls due unpaid, going by its terms. The Lock Screen and Dynamic Island show the next stop once you start the day on the Today tab.")
                 }
 
                 Section {

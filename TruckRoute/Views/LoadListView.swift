@@ -180,7 +180,7 @@ struct LoadListView: View {
                             .tint(load.isDelivered ? .orange : .green)
                             if load.isDelivered {
                                 Button(load.isPaid ? "Mark unpaid" : "Mark paid") {
-                                    load.isPaid.toggle()
+                                    if load.isPaid { load.markUnpaid() } else { load.markPaid() }
                                 }
                                 .tint(load.isPaid ? .gray : .blue)
                             }
@@ -201,7 +201,7 @@ struct LoadListView: View {
                             }
                             if load.isDelivered {
                                 Button(load.isPaid ? "Mark unpaid" : "Mark paid", systemImage: "dollarsign.circle") {
-                                    load.isPaid.toggle()
+                                    if load.isPaid { load.markUnpaid() } else { load.markPaid() }
                                 }
                             }
                             Button("Edit", systemImage: "pencil") {

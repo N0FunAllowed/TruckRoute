@@ -1,6 +1,6 @@
 # TruckRoute privacy policy
 
-_Last updated: December 14, 2026_
+_Last updated: December 15, 2026_
 
 TruckRoute is a load and route planner that runs on your device. We have no
 server and no account system, so nothing you enter ever reaches us.
@@ -35,21 +35,24 @@ Google Maps, [Google's](https://policies.google.com/privacy).
 
 The camera is used only when you choose to scan a document, and the photo
 library only when you choose a photo to add. Text on a scanned rate
-confirmation is read on your device to fill in a load; the image and its
-text are not sent anywhere.
+confirmation or fuel receipt is read on your device to fill in a load or a
+fill-up; the image and its text are not sent anywhere.
 
 ## Notifications, the Lock Screen and Siri
 
-Reminders to leave, late warnings and detention alerts are scheduled on your
-device. If you allow it, your next stop is shown on the Lock Screen and in
+Reminders to leave, late warnings, detention alerts and overdue-invoice
+reminders are scheduled on your device. If you allow it, your next stop is shown on the Lock Screen and in
 widgets, where anyone who can see your phone can read it; you can turn this
 off in Settings. When you ask Siri for your next stop, the answer is read
 from the app's own data on the device.
 
-## Invoices
+## Invoices and messages to brokers
 
-Invoices are made on your device. They go only where you send them from the
-share sheet.
+Invoices are made on your device. They go only where you send them, from the
+share sheet or from your own Mail account. A broker's phone number and email
+are stored with the load, on your device and in your iCloud. Calls, texts and
+emails to a broker are made by your iPhone's own Phone, Messages and Mail
+apps, after you see and send them; TruckRoute doesn't send anything itself.
 
 ## What TruckRoute does not do
 

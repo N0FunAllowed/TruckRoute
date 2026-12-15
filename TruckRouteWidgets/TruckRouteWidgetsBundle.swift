@@ -20,10 +20,10 @@ extension TripSnapshot.Stop.Kind {
 }
 
 extension TripSnapshot.Stop {
-    /// "Leave 7:16 AM", "ETA 8:00 AM", "At the dock": the one time that
-    /// matters right now.
+    /// "Leave 7:16 AM", "ETA 8:00 AM", "Arrived 7:58 AM": the one time
+    /// that matters right now. Short, to fit the Dynamic Island's corner.
     var headlineTime: (label: String, date: Date?) {
-        if arrivedAt != nil { return ("At dock since", arrivedAt) }
+        if arrivedAt != nil { return ("Arrived", arrivedAt) }
         if !isEnRoute, let leaveBy, leaveBy > .now { return ("Leave", leaveBy) }
         return (isLate ? "Late · ETA" : "ETA", arrival)
     }

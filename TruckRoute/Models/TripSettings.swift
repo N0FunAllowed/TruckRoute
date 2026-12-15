@@ -58,6 +58,13 @@ enum ReminderSettings {
         UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
     }
 
+    /// A nudge the morning after an invoice falls due and still isn't paid.
+    static let overdueInvoicesKey = "overdueInvoiceReminders"
+
+    static var isOverdueInvoicesEnabled: Bool {
+        UserDefaults.standard.object(forKey: overdueInvoicesKey) as? Bool ?? true
+    }
+
     static var leadMinutes: Int {
         let stored = UserDefaults.standard.integer(forKey: leadMinutesKey)
         return stored > 0 ? stored : defaultLeadMinutes

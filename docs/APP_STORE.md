@@ -93,6 +93,8 @@ into App Store Connect yet.
 > • Your next stop on the Lock Screen, in the Dynamic Island and in widgets
 > • Reminders when it's time to leave and when detention starts
 > • A dock timer that flags waits past free time, priced at your rate
+> • Tap Arrived, Loaded and Delivered right from the Lock Screen
+> • Call, text or email the broker an update with your ETA in one tap
 > • Ask Siri "What's my next stop?"
 > • Turn-by-turn directions to any stop in Apple Maps or Google Maps
 >
@@ -101,11 +103,15 @@ into App Store Connect yet.
 >   it's read on your phone
 > • Keep the signed proof of delivery and receipts with each load
 > • Send an invoice PDF in one tap, with detention and the POD attached
-> • Track what's been invoiced and what's still waiting on payment
+> • Email the invoice straight to the broker's billing address
+> • See what's overdue, get a reminder the morning after it's due, and
+>   which customers pay fastest
 >
 > THE NUMBERS
 > • Weekly earnings and rate-per-mile charts
-> • Miles by state for each quarter's IFTA return, exported as a spreadsheet
+> • A fuel log: snap the receipt and the gallons, price and state fill in
+> • Miles and fuel by state for each quarter's IFTA return, with your MPG
+>   and net taxable gallons, exported as a spreadsheet
 > • History by week or customer, and a CSV for your accountant
 >
 > PRIVATE BY DESIGN
@@ -158,3 +164,7 @@ uses only Apple's system networking (HTTPS to MapKit).
 > device (the camera is only used there). Siri: "What's my next stop in
 > TruckRoute". The Share extension appears as "TruckRoute" on the share sheet
 > in Apple Maps and opens a new address filled in from the shared place.
+> History → Fuel log → + reads a fuel receipt photo on the device. When the
+> trip is shown on the Lock Screen (Today → ⋯ → Show on Lock Screen), the
+> Live Activity's button records Arrived / Loaded / Delivered without
+> opening the app.

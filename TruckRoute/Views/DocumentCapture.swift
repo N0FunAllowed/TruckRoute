@@ -13,16 +13,34 @@ enum CapturedPages {
     /// The capture as one document: a single photo stays a JPEG, several
     /// pages become one PDF, so a three-page POD is one thing to send.
     func document(kind: LoadDocument.Kind) -> LoadDocument? {
+        file.map { LoadDocument(kind: kind, data: $0.data, isPDF: $0.isPDF) }
+    }
+
+    /// The capture as one file to keep.
+    var file: (data: Data, isPDF: Bool)? {
         switch self {
         case .pdf(let data):
-            return LoadDocument(kind: kind, data: data, isPDF: true)
+            return (data, true)
         case .images(let images):
             if images.count == 1, let jpeg = LoadDocument.jpeg(from: images[0]) {
-                return LoadDocument(kind: kind, data: jpeg, isPDF: false)
+                return (jpeg, false)
             }
             guard !images.isEmpty else { return nil }
             let shrunk = images.compactMap { LoadDocument.jpeg(from: $0).flatMap(UIImage.init(data:)) }
-            return LoadDocument(kind: kind, data: PDFPages.pdf(from: shrunk), isPDF: true)
+            return (PDFPages.pdf(from: shrunk), true)
+        }
+    }
+
+    /// The words on it: a PDF's own text when it has some, otherwise read
+    /// off the pictures, on the phone.
+    func text(maxPages: Int = 4) async -> String {
+        switch self {
+        case .pdf(let data):
+            let embedded = PDFPages.text(from: data)
+            // A scanned PDF carries pictures of text, not text.
+            return embedded.trimmed.count > 40 ? embedded : await TextRecognizer.text(from: PDFPages.images(from: data, maxPages: maxPages))
+        case .images(let images):
+            return await TextRecognizer.text(from: images)
         }
     }
 }

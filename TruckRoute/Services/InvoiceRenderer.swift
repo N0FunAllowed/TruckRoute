@@ -81,8 +81,7 @@ struct Invoice {
 
     /// Due date from terms like "Net 30"; nil for anything else.
     var dueDate: Date? {
-        let digits = business.paymentTerms.filter(\.isNumber)
-        guard business.paymentTerms.lowercased().contains("net"), let days = Int(digits), days > 0 else { return nil }
+        guard let days = PaymentTerms.days(business.paymentTerms), days > 0 else { return nil }
         return Calendar.current.date(byAdding: .day, value: days, to: date)
     }
 

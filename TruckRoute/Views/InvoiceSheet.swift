@@ -15,6 +15,7 @@ struct InvoiceSheet: View {
     @State private var attachRateCon = false
     @State private var sharing: URL?
     @State private var previewing: URL?
+    @State private var emailing: MailDraft?
 
     private var policy: DetentionPolicy { DetentionPolicy.current() }
     private var pods: [LoadDocument] { load.sortedDocuments.filter { $0.kind == .proofOfDelivery } }
@@ -107,9 +108,15 @@ struct InvoiceSheet: View {
                     }
                     .fontWeight(.semibold)
                     .disabled(load.rate == nil)
+                    if MailComposer.canSend, CheckCall.emailURL(load.brokerEmail, subject: "", body: "") != nil {
+                        Button("Email to \(load.brokerEmail.trimmed)", systemImage: "envelope") { email() }
+                            .disabled(load.rate == nil)
+                    }
                 } footer: {
                     if let invoicedAt = load.invoicedAt {
                         Text("Sent \(invoicedAt.formatted(date: .abbreviated, time: .shortened)). Sending again keeps the same number.")
+                    } else if load.brokerEmail.trimmed.isEmpty {
+                        Text("Opens the share sheet: email it, print it, or save it to Files. Add the broker's email on the load to send it straight to them.")
                     } else {
                         Text("Opens the share sheet: email it, print it, or save it to Files.")
                     }
@@ -125,8 +132,15 @@ struct InvoiceSheet: View {
             .onAppear { includeDetention = detentionRate > 0 }
             .sheet(item: $sharing) { url in
                 ShareSheet(items: [url]) { completed in
-                    if completed { load.invoicedAt = .now }
+                    if completed { load.recordInvoiceSent() }
                     sharing = nil
+                }
+                .ignoresSafeArea()
+            }
+            .sheet(item: $emailing) { draft in
+                MailComposer(draft: draft) { sent in
+                    if sent { load.recordInvoiceSent() }
+                    emailing = nil
                 }
                 .ignoresSafeArea()
             }
@@ -144,6 +158,32 @@ struct InvoiceSheet: View {
                 }
             }
         }
+    }
+
+    /// Straight to the broker's billing address, the PDF attached.
+    private func email() {
+        if load.invoiceNumber == nil { load.invoiceNumber = BusinessInfo.takeInvoiceNumber() }
+        let number = load.invoiceNumber ?? ""
+        guard let url = write(number: number) else { return }
+        let invoice = invoice(number: number)
+        let business = BusinessInfo.current()
+        let route = [load.pickup?.displayName, load.dropoff?.displayName].compactMap { $0 }.joined(separator: " to ")
+        var lines = ["Hello,", ""]
+        var about = "Attached is invoice \(number)"
+        if !load.loadNumber.isEmpty { about += " for load #\(load.loadNumber)" }
+        if !route.isEmpty { about += ", \(route)" }
+        if let delivered = load.deliveredAt { about += ", delivered \(delivered.formatted(.dateTime.month(.abbreviated).day()))" }
+        lines.append(about + ".")
+        var total = "Total \(Format.exactMoney(invoice.total))"
+        if !business.paymentTerms.trimmed.isEmpty { total += ", \(business.paymentTerms.trimmed)" }
+        lines.append(total + ".")
+        lines += ["", "Thank you,", business.name.trimmed.isEmpty ? "" : business.name.trimmed]
+        emailing = MailDraft(
+            to: load.brokerEmail.trimmed,
+            subject: "Invoice \(number)" + (load.loadNumber.isEmpty ? "" : " · Load #\(load.loadNumber)"),
+            body: lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines),
+            attachment: url
+        )
     }
 
     private func write(number: String) -> URL? {

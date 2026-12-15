@@ -14,6 +14,9 @@ struct TruckRouteApp: App {
 
     init() {
         container = Result { try Self.makeContainer(iCloud: SyncSettings.isICloudEnabled) }
+        // The Lock Screen's Arrived / Loaded / Delivered button runs here,
+        // in the app's process, even when the app hasn't been opened.
+        if case .success(let container) = container { TripStepRunner.install(container) }
         // Reading measured drives from disk can be a few megabytes of JSON.
         // Doing it now, off the main thread, means the first plan doesn't
         // freeze the screen while it decodes.
@@ -25,7 +28,7 @@ struct TruckRouteApp: App {
     /// mirror, say — the same file opens without it rather than not at all:
     /// the loads are on the phone either way.
     static func makeContainer(iCloud: Bool) throws -> ModelContainer {
-        let schema = Schema([Load.self, Place.self, SavedLoad.self, LoadDocument.self])
+        let schema = Schema([Load.self, Place.self, SavedLoad.self, LoadDocument.self, FuelPurchase.self])
         if iCloud {
             if let synced = try? ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)) {
                 return synced
@@ -135,6 +138,7 @@ private struct TripSyncer: View {
     @AppStorage(ReminderSettings.enabledKey) private var remindersEnabled = true
     @AppStorage(ReminderSettings.leadMinutesKey) private var leadMinutes = ReminderSettings.defaultLeadMinutes
     @AppStorage(LiveTrip.enabledKey) private var liveActivityEnabled = true
+    @AppStorage(ReminderSettings.overdueInvoicesKey) private var overdueInvoiceReminders = true
     @State private var now = Date.now
     @State private var hasPlannedAtLaunch = false
 
@@ -160,15 +164,26 @@ private struct TripSyncer: View {
         var lead: Int
         var liveActivity: Bool
         var freeHours: Double
+        var overdueInvoices: Bool
     }
 
     private var settings: Settings {
-        Settings(reminders: remindersEnabled, lead: leadMinutes, liveActivity: liveActivityEnabled, freeHours: freeHours)
+        Settings(reminders: remindersEnabled, lead: leadMinutes, liveActivity: liveActivityEnabled, freeHours: freeHours,
+                 overdueInvoices: overdueInvoiceReminders)
+    }
+
+    private var loadKey: (ObjectIdentifier) -> String? {
+        let byID = Dictionary(allLoads.map { (ObjectIdentifier($0), $0) }, uniquingKeysWith: { first, _ in first })
+        return { byID[$0].flatMap(LoadKey.string) }
+    }
+
+    private var unpaidInvoices: [UnpaidInvoice] {
+        allLoads.compactMap(UnpaidInvoice.init)
     }
 
     private var fingerprint: Fingerprint {
         Fingerprint(
-            snapshot: TripSnapshot.make(trip: trip, now: now, policy: DetentionPolicy.current()),
+            snapshot: TripSnapshot.make(trip: trip, now: now, policy: DetentionPolicy.current(), loadKey: loadKey),
             settings: settings,
             plan: planner.plannedSignature
         )
@@ -177,6 +192,9 @@ private struct TripSyncer: View {
     var body: some View {
         Color.clear
             .onChange(of: fingerprint, initial: true) { sync() }
+            .onChange(of: unpaidInvoices, initial: true) {
+                TripSync.shared.updatePayments(unpaidInvoices, now: now)
+            }
             .task {
                 // Once a minute, so a stop that's slipping turns late on the
                 // Lock Screen without the app being opened.
@@ -193,7 +211,8 @@ private struct TripSyncer: View {
 
     private func sync() {
         TripSync.shared.invalidateIfSettingsChanged(settings)
-        TripSync.shared.update(trip: trip, now: now)
+        TripSync.shared.update(trip: trip, now: now, loadKey: loadKey)
+        TripSync.shared.updatePayments(unpaidInvoices, now: now)
     }
 
     /// Plans what's on the board as soon as the app opens, so Today and the

@@ -20,7 +20,16 @@ struct HistoryView: View {
 
     private var costs: OperatingCosts { OperatingCosts(perMeter: costPerMeter) }
 
-    private var awaitingPayment: [Load] { delivered.filter { !$0.isPaid } }
+    /// Most overdue first, then soonest due, then not yet invoiced.
+    private var awaitingPayment: [Load] {
+        let now = Date.now
+        return delivered.filter { !$0.isPaid }
+            .sorted { $0.paymentStatus(now: now).urgency < $1.paymentStatus(now: now).urgency }
+    }
+
+    private var overdueAmount: Double {
+        awaitingPayment.filter { $0.paymentStatus().isOverdue }.compactMap(\.rate).reduce(0, +)
+    }
 
     private var groups: [HistoryTotals] {
         let entries = delivered.map(HistoryEntry.init)
@@ -60,10 +69,15 @@ struct HistoryView: View {
                             NavigationLink {
                                 StateMilesView()
                             } label: {
-                                Label("Miles by state", systemImage: "map")
+                                Label("Fuel tax (IFTA)", systemImage: "map")
+                            }
+                            NavigationLink {
+                                FuelLogView()
+                            } label: {
+                                Label("Fuel log", systemImage: "fuelpump")
                             }
                         } footer: {
-                            Text("Each quarter's miles in every state and province, for your fuel tax (IFTA) return.")
+                            Text("Each quarter's miles and fuel in every state and province, for your fuel tax return.")
                         }
 
                         if !awaitingPayment.isEmpty {
@@ -71,7 +85,7 @@ struct HistoryView: View {
                                 ForEach(awaitingPayment) { load in
                                     UnpaidRow(load: load)
                                         .swipeActions(edge: .leading) {
-                                            Button("Mark paid") { load.isPaid = true }
+                                            Button("Mark paid") { load.markPaid() }
                                                 .tint(.green)
                                         }
                                         .swipeActions(edge: .trailing) {
@@ -80,7 +94,7 @@ struct HistoryView: View {
                                         }
                                         .contextMenu {
                                             Button("Mark paid", systemImage: "dollarsign.circle") {
-                                                load.isPaid = true
+                                                load.markPaid()
                                             }
                                             Button(load.invoicedAt == nil ? "Invoice" : "Invoice again",
                                                    systemImage: "doc.richtext") {
@@ -89,7 +103,8 @@ struct HistoryView: View {
                                         }
                                 }
                             } header: {
-                                Text("Waiting on payment · \(Format.money(awaitingPayment.compactMap(\.rate).reduce(0, +)))")
+                                Text("Waiting on payment · \(Format.money(awaitingPayment.compactMap(\.rate).reduce(0, +)))"
+                                     + (overdueAmount > 0 ? " · \(Format.money(overdueAmount)) overdue" : ""))
                             } footer: {
                                 Text("Swipe right on a load, or touch and hold it, when the money comes in. Swipe left to send an invoice.")
                             }
@@ -97,7 +112,7 @@ struct HistoryView: View {
 
                         Section {
                             ForEach(groups) { group in
-                                HistoryRow(totals: group, unit: unit, costs: costs)
+                                HistoryRow(totals: group, unit: unit, costs: costs, showsPaymentSpeed: grouping == .customer)
                             }
                         }
                     }
@@ -127,6 +142,7 @@ private struct HistoryRow: View {
     let totals: HistoryTotals
     let unit: DistanceUnit
     let costs: OperatingCosts
+    var showsPaymentSpeed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -152,6 +168,11 @@ private struct HistoryRow: View {
                 Text("\(Format.money(totals.unpaid)) not paid yet")
                     .foregroundStyle(.orange)
             }
+            if showsPaymentSpeed, let days = totals.averageDaysToPay {
+                Label("Pays in about \(days) \(days == 1 ? "day" : "days") (\(totals.paidInvoiceCount) \(totals.paidInvoiceCount == 1 ? "invoice" : "invoices"))",
+                      systemImage: "hourglass")
+                    .foregroundStyle(.secondary)
+            }
             if totals.unmeasuredCount > 0 {
                 Text("\(totals.unmeasuredCount) delivered before miles were kept, so not in the rate or profit.")
                     .foregroundStyle(.orange)
@@ -165,13 +186,31 @@ private struct HistoryRow: View {
 private struct UnpaidRow: View {
     let load: Load
 
-    /// "Invoice 1004 sent Dec 14 · 12 days ago", so an overdue one stands out.
+    /// "Invoice 1004 sent Dec 14 · 12 days ago".
     private func invoiceNote(_ date: Date) -> String {
         let number = load.invoiceNumber.map { "Invoice \($0)" } ?? "Invoiced"
         let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: date),
                                                    to: Calendar.current.startOfDay(for: .now)).day ?? 0
         let ago = days >= 1 ? " · \(days) \(days == 1 ? "day" : "days") ago" : ""
         return "\(number) sent \(date.formatted(.dateTime.month(.abbreviated).day()))\(ago)"
+    }
+
+    @ViewBuilder
+    private var dueNote: some View {
+        switch load.paymentStatus() {
+        case .overdue(let days, let due):
+            Label("Overdue \(days) \(days == 1 ? "day" : "days") · was due \(due.formatted(.dateTime.month(.abbreviated).day()))",
+                  systemImage: "exclamationmark.circle.fill")
+                .foregroundStyle(.red)
+        case .awaiting(let due?):
+            Label("Due \(due.formatted(.dateTime.month(.abbreviated).day()))", systemImage: "calendar")
+                .foregroundStyle(.secondary)
+        case .notInvoiced:
+            Label("Not invoiced yet", systemImage: "doc.badge.clock")
+                .foregroundStyle(.orange)
+        case .awaiting(nil), .paid:
+            EmptyView()
+        }
     }
 
     var body: some View {
@@ -187,6 +226,8 @@ private struct UnpaidRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                dueNote
+                    .font(.caption)
             }
             Spacer()
             Text(load.rate.map { Format.money($0) } ?? "No rate")

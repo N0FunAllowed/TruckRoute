@@ -20,6 +20,8 @@ struct ScannedLoad: Identifiable {
 
         draft.reference = confirmation.broker ?? ""
         draft.loadNumber = confirmation.loadNumber ?? ""
+        draft.brokerPhone = confirmation.brokerPhone ?? ""
+        draft.brokerEmail = confirmation.brokerEmail ?? ""
         draft.rate = confirmation.rate
         draft.pickup = place(for: confirmation.pickup, among: places)
         draft.dropoff = place(for: confirmation.delivery, among: places)
@@ -115,15 +117,7 @@ struct RateConScanSheet: View {
     private func read(_ pages: CapturedPages) {
         isReading = true
         Task {
-            let text: String
-            switch pages {
-            case .pdf(let data):
-                let embedded = PDFPages.text(from: data)
-                // A scanned PDF carries pictures of text, not text.
-                text = embedded.trimmed.count > 40 ? embedded : await TextRecognizer.text(from: PDFPages.images(from: data, maxPages: 4))
-            case .images(let images):
-                text = await TextRecognizer.text(from: images)
-            }
+            let text = await pages.text()
             isReading = false
             guard !text.trimmed.isEmpty else {
                 failed = true

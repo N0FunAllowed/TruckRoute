@@ -3,6 +3,10 @@ import Foundation
 /// What a rate confirmation says, as far as it could be read.
 struct RateConfirmation: Equatable {
     var broker: String?
+    /// The broker's phone and email: for check calls, and the email for
+    /// the invoice, a billing address when the page gives one.
+    var brokerPhone: String?
+    var brokerEmail: String?
     var loadNumber: String?
     var rate: Double?
     var pickup = Stop()
@@ -39,6 +43,9 @@ enum RateConParser {
         result.broker = broker(in: lines)
 
         let sections = sections(in: lines)
+        let firstSection = sections.first?.line ?? lines.count
+        result.brokerEmail = brokerEmail(in: lines, before: firstSection)
+        result.brokerPhone = brokerPhone(in: lines, before: firstSection)
         let addresses = addresses(in: lines)
         let dates = dates(in: lines, now: now, calendar: calendar)
 
@@ -193,6 +200,66 @@ enum RateConParser {
             guard companyWords.contains(where: { lower.contains($0) }) else { continue }
             if lower.contains("carrier:") || lower.contains("bill to") { continue }
             return line.trimmingCharacters(in: CharacterSet(charactersIn: ":-• "))
+        }
+        return nil
+    }
+
+    // MARK: - Contact
+
+    private static let emailPattern = try! NSRegularExpression(
+        pattern: "[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", options: .caseInsensitive
+    )
+
+    /// Where invoices go if the page says ("Send invoices to
+    /// billing@..."), otherwise the first address in the broker's part at
+    /// the top, before the stops, otherwise any on a line about the broker.
+    static func brokerEmail(in lines: [String], before firstSection: Int) -> String? {
+        func emails(_ line: String) -> [String] {
+            emailPattern.matches(in: line, range: NSRange(line.startIndex..., in: line))
+                .compactMap { Range($0.range, in: line).map { String(line[$0]).lowercased() } }
+        }
+        let billingWords = ["invoice", "billing", "accounting", "payable", "pod", "paperwork"]
+        for (index, line) in lines.enumerated() {
+            let lower = line.lowercased()
+            if billingWords.contains(where: lower.contains) {
+                if let email = emails(line).first { return email }
+                if index + 1 < lines.count, let email = emails(lines[index + 1]).first { return email }
+            }
+            if let email = emails(line).first, ["ap@", "billing@", "invoices@", "invoice@", "accounting@"].contains(where: email.hasPrefix) {
+                return email
+            }
+        }
+        for line in lines.prefix(firstSection) {
+            let lower = line.lowercased()
+            if lower.contains("carrier") { continue }
+            if let email = emails(line).first { return email }
+        }
+        let brokerWords = ["broker", "agent", "dispatch", "contact", "rep"]
+        return lines.first { line in brokerWords.contains(where: line.lowercased().contains) && !emails(line).isEmpty }
+            .flatMap { emails($0).first }
+    }
+
+    /// The broker's phone: the first in their part at the top of the page,
+    /// before the stops (whose numbers are the shipper's and receiver's), or
+    /// on a line about the broker.
+    static func brokerPhone(in lines: [String], before firstSection: Int) -> String? {
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.phoneNumber.rawValue) else { return nil }
+        func phones(_ line: String) -> [String] {
+            detector.matches(in: line, range: NSRange(line.startIndex..., in: line)).compactMap { match in
+                guard let number = match.phoneNumber, number.filter(\.isNumber).count >= 10 else { return nil }
+                return number
+            }
+        }
+        for line in lines.prefix(firstSection) {
+            let lower = line.lowercased()
+            if lower.contains("carrier") || lower.contains("fax") || lower.contains("mc#") || lower.contains("mc #") { continue }
+            if let phone = phones(line).first { return phone }
+        }
+        let brokerWords = ["broker", "agent", "dispatch", "contact", "rep:", "after hours"]
+        for line in lines {
+            let lower = line.lowercased()
+            guard brokerWords.contains(where: lower.contains), !lower.contains("fax") else { continue }
+            if let phone = phones(line).first { return phone }
         }
         return nil
     }

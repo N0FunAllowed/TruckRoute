@@ -35,6 +35,7 @@ struct TodayView: View {
     @State private var invoicing: Load?
     @State private var editing: Load?
     @State private var isChoosingHomeBase = false
+    @State private var isLoggingFuel = false
     @State private var autoPlannedSignature: Int?
     @State private var notificationStatus: UNAuthorizationStatusBox?
     @State private var liveActivityRunning = LiveTrip.isRunning
@@ -84,17 +85,21 @@ struct TodayView: View {
             .sheet(item: $editing) { load in
                 LoadFormView(load: load)
             }
+            .sheet(isPresented: $isLoggingFuel) { FuelFormView(purchase: nil) }
             .task { notificationStatus = UNAuthorizationStatusBox(await TripSync.notificationStatus()) }
         }
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if planner.route != nil {
+        if homeBase != nil {
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis.circle") {
-                    Button("Replan route", systemImage: "arrow.clockwise", action: plan)
-                        .disabled(planner.isPlanning)
+                    Button("Log fuel", systemImage: "fuelpump") { isLoggingFuel = true }
+                    if planner.route != nil {
+                        Button("Replan route", systemImage: "arrow.clockwise", action: plan)
+                            .disabled(planner.isPlanning)
+                    }
                     if LiveTrip.isAvailable, trip?.next != nil {
                         if liveActivityRunning {
                             Button("Remove from Lock Screen", systemImage: "lock.slash") {
@@ -104,7 +109,9 @@ struct TodayView: View {
                             }
                         } else {
                             Button("Show on Lock Screen", systemImage: "lock.iphone") {
-                                LiveTrip.start(TripSnapshot.make(trip: trip, now: .now, policy: policy))
+                                let loads = loadsByID
+                                LiveTrip.start(TripSnapshot.make(trip: trip, now: .now, policy: policy,
+                                                                 loadKey: { loads[$0].flatMap(LoadKey.string) }))
                                 TripSync.shared.invalidate()
                                 liveActivityRunning = true
                             }
@@ -394,7 +401,39 @@ private struct NextStopCard: View {
     let navigate: () -> Void
     let perform: (TodayView.Step) -> Void
 
+
     private var stop: RouteStop { trip.stop }
+
+    /// The update to send the broker from where the load stands now.
+    private var checkCall: (stage: CheckCall.Stage, details: CheckCall.Details)? {
+        guard stop.kind == .pickup || stop.kind == .dropoff else { return nil }
+        let stage: CheckCall.Stage
+        var detentionStarts: Date?
+        switch trip.phase {
+        case .upcoming:
+            if trip.isEnRoute || stop.kind == .dropoff {
+                stage = .enRoute(eta: projection.arrival)
+            } else {
+                stage = .leaving(at: projection.leaveBy.map { max($0, now) }, eta: projection.arrival)
+            }
+        case .arrived(let arrived):
+            stage = .arrived(at: arrived)
+            detentionStarts = policy.startsAt(arrived: arrived, appointment: trip.appointment)
+        case .done:
+            return nil
+        }
+        let details = CheckCall.Details(
+            kind: stop.kind,
+            place: stop.placeName.isEmpty ? stop.address : stop.placeName,
+            address: stop.placeName.isEmpty ? "" : stop.address,
+            loadNumber: load?.loadNumber ?? "",
+            lateBy: projection.isLate ? projection.lateBy : nil,
+            deadline: stop.deadline,
+            detentionStartsAt: detentionStarts,
+            signature: BusinessInfo.current().name
+        )
+        return (stage, details)
+    }
 
     /// Planned for a day that's already over: most likely run and never
     /// marked, rather than a day and a half late.
@@ -626,6 +665,39 @@ private struct NextStopCard: View {
         default:
             EmptyView()
         }
+        if let checkCall {
+            BrokerUpdateActions(load: load, stage: checkCall.stage, details: checkCall.details, now: now)
+        }
+    }
+}
+
+/// Call the broker, or send them where the load stands by text or email,
+/// already written.
+struct BrokerUpdateActions: View {
+    let load: Load?
+    let stage: CheckCall.Stage
+    let details: CheckCall.Details
+    let now: Date
+
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let message = CheckCall.message(stage, details, now: now)
+        Section("Broker") {
+            if let phone = load?.brokerPhone, let call = CheckCall.callURL(phone) {
+                Button("Call broker", systemImage: "phone") { openURL(call) }
+                if let text = CheckCall.textURL(phone, body: message) {
+                    Button("Text update", systemImage: "message") { openURL(text) }
+                }
+            }
+            if let email = load?.brokerEmail,
+               let mail = CheckCall.emailURL(email, subject: CheckCall.subject(stage, details), body: message) {
+                Button("Email update", systemImage: "envelope") { openURL(mail) }
+            }
+            ShareLink(item: message) {
+                Label("Share update", systemImage: "square.and.arrow.up")
+            }
+        }
     }
 }
 
@@ -691,6 +763,22 @@ private struct DeliveredCard: View {
                 } ?? "Detention \(Format.duration(detention)). Set a rate in Settings to bill it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if let deliveredAt = load.deliveredAt, let dropoff = load.dropoff {
+                Menu {
+                    BrokerUpdateActions(
+                        load: load,
+                        stage: .delivered(at: deliveredAt),
+                        details: CheckCall.Details(kind: .dropoff, place: dropoff.displayName,
+                                                   address: dropoff.name.trimmed.isEmpty ? "" : dropoff.address,
+                                                   loadNumber: load.loadNumber, signature: BusinessInfo.current().name),
+                        now: .now
+                    )
+                } label: {
+                    Label("Tell the broker", systemImage: "bubble.left.and.text.bubble.right")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
             }
             HStack {
                 Button(action: addPOD) {

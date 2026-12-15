@@ -15,6 +15,8 @@ struct LoadFormView: View {
 
     @State private var reference = ""
     @State private var loadNumber = ""
+    @State private var brokerPhone = ""
+    @State private var brokerEmail = ""
     @State private var pickup: Place?
     @State private var dropoff: Place?
     @State private var pickupDate = Date.now
@@ -86,7 +88,9 @@ struct LoadFormView: View {
             notes: notes,
             rate: MoneyInput.parse(rateText),
             extraCost: MoneyInput.parse(extraCostText),
-            loadNumber: loadNumber.trimmed
+            loadNumber: loadNumber.trimmed,
+            brokerPhone: brokerPhone.trimmed,
+            brokerEmail: brokerEmail.trimmed
         )
     }
 
@@ -137,8 +141,16 @@ struct LoadFormView: View {
                     TextField("Load number", text: $loadNumber)
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
+                    TextField("Broker phone", text: $brokerPhone)
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                    TextField("Broker email", text: $brokerEmail)
+                        .keyboardType(.emailAddress)
+                        .textContentType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                 } footer: {
-                    Text("History adds up pay by customer, using this. The load number goes on the invoice.")
+                    Text("History adds up pay by customer, using this. The load number goes on the invoice. The phone and email are for sending updates from Today and the invoice when it's delivered.")
                 }
 
                 Section("Route") {
@@ -364,6 +376,8 @@ struct LoadFormView: View {
         }
         reference = existing.reference
         loadNumber = existing.loadNumber
+        brokerPhone = existing.brokerPhone
+        brokerEmail = existing.brokerEmail
         pickup = existing.pickup
         dropoff = existing.dropoff
         pickupDate = existing.pickupDate

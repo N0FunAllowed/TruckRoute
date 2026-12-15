@@ -51,6 +51,9 @@ final class Load {
 
     /// The broker's load or PRO number, for the invoice and for calling in.
     var loadNumber: String = ""
+    /// Who to call or text with updates, and where the invoice goes.
+    var brokerPhone: String = ""
+    var brokerEmail: String = ""
 
     // Trip progress, filled in from the Today tab as the load is run. Each is
     // the moment the driver tapped it; nil until then.
@@ -68,6 +71,10 @@ final class Load {
     /// doesn't give the same load a second number.
     var invoiceNumber: String? = nil
     var invoicedAt: Date? = nil
+    /// When the invoice said to pay by, from the terms it went out with.
+    var invoiceDueAt: Date? = nil
+    /// When it was marked paid: how long each customer takes to pay.
+    var paidAt: Date? = nil
 
     /// Miles driven in each state or province for this load's own legs (the
     /// empty run to the pickup and the loaded run), in metres, keyed by

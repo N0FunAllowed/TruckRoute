@@ -5,17 +5,21 @@ import WidgetKit
 
 extension TripSnapshot {
     /// The trip as it stands at `now`, reduced to what's shown outside the app.
-    static func make(trip: TripState?, now: Date, policy: DetentionPolicy) -> TripSnapshot {
+    /// `loadKey` gives each stop's load an identity the Lock Screen's button
+    /// can hand back.
+    static func make(trip: TripState?, now: Date, policy: DetentionPolicy,
+                     loadKey: (ObjectIdentifier) -> String? = { _ in nil }) -> TripSnapshot {
         guard let trip, !trip.stops.isEmpty else { return .empty }
         guard let next = trip.next else { return TripSnapshot(isFinished: true) }
         return TripSnapshot(
-            next: stop(next, projection: TripProgress.projection(of: next, now: now), policy: policy),
-            later: trip.upcoming.prefix(3).map { stop($0, projection: nil, policy: policy) },
+            next: stop(next, projection: TripProgress.projection(of: next, now: now), policy: policy, loadKey: loadKey),
+            later: trip.upcoming.prefix(3).map { stop($0, projection: nil, policy: policy, loadKey: loadKey) },
             stopsLeft: trip.stopsLeft
         )
     }
 
-    private static func stop(_ trip: TripStop, projection: StopProjection?, policy: DetentionPolicy) -> Stop {
+    private static func stop(_ trip: TripStop, projection: StopProjection?, policy: DetentionPolicy,
+                             loadKey: (ObjectIdentifier) -> String?) -> Stop {
         let stop = trip.stop
         let arrived = trip.phase.arrivedAt
         return Stop(
@@ -34,7 +38,8 @@ extension TripSnapshot {
             arrivedAt: arrived,
             detentionStartsAt: arrived.flatMap { arrived in
                 stop.kind == .end ? nil : policy.startsAt(arrived: arrived, appointment: trip.appointment)
-            }
+            },
+            loadID: stop.loadID.flatMap(loadKey)
         )
     }
 }
@@ -146,10 +151,11 @@ final class TripSync {
 
     private var lastSnapshot: TripSnapshot?
     private var lastReminders: [TripReminder]?
+    private var lastPaymentReminders: [TripReminder]?
 
-    func update(trip: TripState?, now: Date = .now) {
+    func update(trip: TripState?, now: Date = .now, loadKey: (ObjectIdentifier) -> String? = { _ in nil }) {
         let policy = DetentionPolicy.current()
-        let snapshot = TripSnapshot.make(trip: trip, now: now, policy: policy)
+        let snapshot = TripSnapshot.make(trip: trip, now: now, policy: policy, loadKey: loadKey)
         if snapshot != lastSnapshot {
             lastSnapshot = snapshot
             TripSnapshotStore.write(snapshot)
@@ -162,8 +168,26 @@ final class TripSync {
             : []
         if reminders != lastReminders {
             lastReminders = reminders
-            Task { await Self.schedule(reminders) }
+            Task { await Self.schedule(reminders, prefix: TripReminders.prefix, level: .timeSensitive) }
         }
+    }
+
+    /// Shows a snapshot worked out elsewhere (a Lock Screen step), waiting
+    /// for the Lock Screen to take it: an intent's process may be
+    /// suspended as soon as it returns.
+    func publish(_ snapshot: TripSnapshot) async {
+        lastSnapshot = snapshot
+        TripSnapshotStore.write(snapshot)
+        WidgetCenter.shared.reloadAllTimelines()
+        await LiveTrip.apply(snapshot)
+    }
+
+    /// Schedules a nudge for each invoice that will fall due unpaid.
+    func updatePayments(_ invoices: [UnpaidInvoice], now: Date = .now) {
+        let reminders = ReminderSettings.isOverdueInvoicesEnabled ? PaymentReminders.plan(invoices, now: now) : []
+        guard reminders != lastPaymentReminders else { return }
+        lastPaymentReminders = reminders
+        Task { await Self.schedule(reminders, prefix: PaymentReminders.prefix, level: .active) }
     }
 
     /// Forgets what was last sent, so the next update sends it all again:
@@ -171,6 +195,7 @@ final class TripSync {
     func invalidate() {
         lastSnapshot = nil
         lastReminders = nil
+        lastPaymentReminders = nil
     }
 
     private var lastSettings: AnyHashable?
@@ -180,11 +205,11 @@ final class TripSync {
         lastSettings = settings
     }
 
-    private static func schedule(_ reminders: [TripReminder]) async {
+    private static func schedule(_ reminders: [TripReminder], prefix: String, level: UNNotificationInterruptionLevel) async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
         center.removePendingNotificationRequests(
-            withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(TripReminders.prefix) }
+            withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) }
         )
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
@@ -193,7 +218,7 @@ final class TripSync {
             content.title = reminder.title
             content.body = reminder.body
             content.sound = .default
-            content.interruptionLevel = .timeSensitive
+            content.interruptionLevel = level
             let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: reminder.date)
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger))
@@ -258,6 +283,20 @@ enum LiveTrip {
     static func end() {
         for activity in Activity<TripActivityAttributes>.activities {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
+
+    /// Updates or ends the running activity and waits for it.
+    static func apply(_ snapshot: TripSnapshot) async {
+        for activity in Activity<TripActivityAttributes>.activities {
+            if let next = snapshot.next, isEnabled {
+                await activity.update(ActivityContent(
+                    state: TripActivityAttributes.ContentState(stop: next, stopsLeft: snapshot.stopsLeft),
+                    staleDate: (next.arrival ?? next.leaveBy).map { $0.addingTimeInterval(4 * 3600) }
+                ))
+            } else {
+                await activity.end(nil, dismissalPolicy: .default)
+            }
         }
     }
 }

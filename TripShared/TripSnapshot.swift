@@ -36,17 +36,44 @@ struct TripSnapshot: Codable, Equatable {
         var arrivedAt: Date?
         /// When the free time at the dock runs out.
         var detentionStartsAt: Date?
+        /// Which load the stop belongs to, as the app can look it up again,
+        /// so a Lock Screen button can mark it. Nil for the yard.
+        var loadID: String?
+
+        /// What the Lock Screen's button does at this stop.
+        enum Step: String, Codable {
+            case arrived, loaded, delivered, home
+
+            var title: String {
+                switch self {
+                case .arrived: "Arrived"
+                case .loaded: "Loaded"
+                case .delivered: "Delivered"
+                case .home: "Back at yard"
+                }
+            }
+
+            var symbol: String {
+                switch self {
+                case .arrived: "flag.fill"
+                case .loaded: "shippingbox.fill"
+                case .delivered: "checkmark.circle.fill"
+                case .home: "house.fill"
+                }
+            }
+        }
+
+        var nextStep: Step {
+            switch kind {
+            case .yard: .home
+            case .pickup: arrivedAt == nil ? .arrived : .loaded
+            case .dropoff: arrivedAt == nil ? .arrived : .delivered
+            }
+        }
 
         /// The address without a trailing country, which on a Lock Screen
         /// line only pushes the town out of view.
-        var shortAddress: String {
-            var parts = address.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            let countries: Set<String> = ["united states", "usa", "us", "canada", "mexico", "méxico"]
-            if parts.count > 1, let last = parts.last, countries.contains(last.lowercased()) {
-                parts.removeLast()
-            }
-            return parts.joined(separator: ", ")
-        }
+        var shortAddress: String { TripSnapshot.shortAddress(address) }
 
         var kindLabel: String {
             switch kind {
@@ -66,6 +93,51 @@ struct TripSnapshot: Codable, Equatable {
     }
 
     static let empty = TripSnapshot()
+
+    /// The trip one step on, worked out from the snapshot alone: what the
+    /// Lock Screen shows straight after its button is tapped, before the app
+    /// has had a chance to plan it properly.
+    func advanced(by step: Stop.Step, at now: Date, freeTime: TimeInterval) -> TripSnapshot {
+        var copy = self
+        guard var next = copy.next else { return copy }
+        switch step {
+        case .arrived:
+            next.arrivedAt = now
+            next.arrival = now
+            next.isEnRoute = false
+            next.isLate = next.deadline.map { now > $0 } ?? false
+            next.detentionStartsAt = max(now, next.opens ?? now).addingTimeInterval(freeTime)
+            copy.next = next
+        case .loaded, .delivered:
+            copy.stopsLeft = max(0, copy.stopsLeft - (next.kind == .yard ? 0 : 1))
+            if var following = copy.later.first {
+                // Loaded means rolling toward this load's drop-off. After a
+                // delivery the next pickup may not have been set off for.
+                if step == .loaded { following.isEnRoute = true }
+                copy.next = following
+                copy.later.removeFirst()
+            } else {
+                copy.next = nil
+                copy.isFinished = true
+            }
+        case .home:
+            copy.next = nil
+            copy.later = []
+            copy.stopsLeft = 0
+            copy.isFinished = true
+        }
+        return copy
+    }
+
+    /// An address without a trailing country: "Aurora, IL 60505".
+    static func shortAddress(_ address: String) -> String {
+        var parts = address.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        let countries: Set<String> = ["united states", "usa", "us", "canada", "mexico", "méxico"]
+        if parts.count > 1, let last = parts.last, countries.contains(last.lowercased()) {
+            parts.removeLast()
+        }
+        return parts.joined(separator: ", ")
+    }
 }
 
 /// Where the snapshot lives: a file in the container the app and its widget

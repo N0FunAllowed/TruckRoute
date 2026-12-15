@@ -153,11 +153,71 @@ final class StateMilesReportTests: XCTestCase {
             calendar: calendar
         )
         XCTAssertEqual(report.csv(), """
-        Quarter,Jurisdiction,Name,Miles,Kilometers\r
-        Q4 2026,IL,Illinois,100,161\r
-        Q4 2026,,Total,100,161\r
+        Quarter,Jurisdiction,Name,Miles,Kilometers,Taxable Gallons,Tax-Paid Gallons,Net Taxable Gallons,Taxable Litres,Tax-Paid Litres,Net Taxable Litres\r
+        Q4 2026,IL,Illinois,100,161,,0,,,0,\r
+        Q4 2026,,Total,100,161,,0,,,0,\r
 
         """)
+    }
+
+    func testCSVWithFuelHasGallonsAndLitres() {
+        let report = StateMilesReport(
+            quarter: Quarter(year: 2026, number: 4),
+            entries: [StateMilesEntry(date: day(10, 5), miles: ["IL": 160_934.4])],
+            fuel: [FuelEntry(date: day(10, 5), litres: 20 * FuelVolume.litresPerGallon, jurisdiction: "IL")],
+            calendar: calendar
+        )
+        XCTAssertEqual(report.csv(), """
+        Quarter,Jurisdiction,Name,Miles,Kilometers,Taxable Gallons,Tax-Paid Gallons,Net Taxable Gallons,Taxable Litres,Tax-Paid Litres,Net Taxable Litres\r
+        Q4 2026,IL,Illinois,100,161,20,20,0,76,76,0\r
+        Q4 2026,,Total,100,161,20,20,0,76,76,0\r
+
+        """)
+    }
+
+    func testFuelIsSplitByTheQuartersAverage() {
+        let mile = 1609.344, gallon = FuelVolume.litresPerGallon
+        let report = StateMilesReport(
+            quarter: Quarter(year: 2026, number: 4),
+            entries: [StateMilesEntry(date: day(10, 5), miles: ["IL": 600 * mile, "WI": 400 * mile])],
+            fuel: [
+                FuelEntry(date: day(10, 4), litres: 100 * gallon, jurisdiction: "IL"),
+                FuelEntry(date: day(10, 6), litres: 50 * gallon, jurisdiction: "wi "),
+                FuelEntry(date: day(11, 1), litres: 10 * gallon, jurisdiction: "IN"),
+                FuelEntry(date: day(9, 30), litres: 500, jurisdiction: "IL"),
+                FuelEntry(date: day(11, 2), litres: 5 * gallon, jurisdiction: ""),
+            ],
+            calendar: calendar
+        )
+        XCTAssertEqual(report.rows.map(\.code), ["IL", "WI", "IN"])
+        XCTAssertEqual(report.fuelCount, 4)
+        XCTAssertEqual(report.unplacedFuel / gallon, 5, accuracy: 0.001)
+        XCTAssertEqual(report.totalFuel / gallon, 165, accuracy: 0.001)
+        // 1,000 miles on 165 gallons.
+        let mpg = FuelVolume.economy(distance: report.total, litres: report.totalFuel, in: .miles)!
+        XCTAssertEqual(mpg, 1000.0 / 165, accuracy: 0.0001)
+        let il = report.rows[0], wi = report.rows[1], indiana = report.rows[2]
+        XCTAssertEqual(report.fuelUsed(il)! / gallon, 600 / mpg, accuracy: 0.001)
+        XCTAssertEqual(report.netFuel(wi)! / gallon, 400 / mpg - 50, accuracy: 0.001)
+        XCTAssertEqual(report.netFuel(indiana)! / gallon, -10, accuracy: 0.001)
+    }
+
+    func testNoFuelMeansNoEconomy() {
+        let report = StateMilesReport(
+            quarter: Quarter(year: 2026, number: 4),
+            entries: [StateMilesEntry(date: day(10, 5), miles: ["IL": 100_000])],
+            calendar: calendar
+        )
+        XCTAssertNil(report.economy)
+        XCTAssertNil(report.fuelUsed(report.rows[0]))
+    }
+
+    func testAQuarterWithOnlyFuelIsOffered() {
+        let quarters = StateMilesReport.quarters(
+            for: [], fuel: [FuelEntry(date: day(5, 1), litres: 100, jurisdiction: "IL")],
+            now: day(12, 14), calendar: calendar
+        )
+        XCTAssertEqual(quarters.map(\.title), ["Q4 2026", "Q2 2026"])
     }
 
     func testQuartersOfferedAreNewestFirstAndIncludeThisOne() {
