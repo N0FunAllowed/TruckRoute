@@ -6,6 +6,7 @@ import SwiftUI
 struct InvoiceSheet: View {
     let load: Load
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
     @AppStorage(DistanceUnit.storageKey) private var unit = DistanceUnit.miles
     @AppStorage(BusinessInfo.Key.name) private var businessName = ""
     @AppStorage(DetentionPolicy.rateKey) private var detentionRate = 0.0
@@ -103,7 +104,7 @@ struct InvoiceSheet: View {
                 Section {
                     Button("Preview", systemImage: "eye") { previewing = write(number: load.invoiceNumber ?? "PREVIEW") }
                     Button("Send invoice", systemImage: "paperplane.fill") {
-                        if load.invoiceNumber == nil { load.invoiceNumber = BusinessInfo.takeInvoiceNumber() }
+                        assignNumberIfNeeded()
                         sharing = write(number: load.invoiceNumber ?? "")
                     }
                     .fontWeight(.semibold)
@@ -161,8 +162,15 @@ struct InvoiceSheet: View {
     }
 
     /// Straight to the broker's billing address, the PDF attached.
+    private func assignNumberIfNeeded() {
+        guard load.invoiceNumber == nil else { return }
+        let numbered = FetchDescriptor<Load>(predicate: #Predicate { $0.invoiceNumber != nil })
+        let used = ((try? context.fetch(numbered)) ?? []).compactMap(\.invoiceNumber)
+        load.invoiceNumber = BusinessInfo.takeInvoiceNumber(after: used)
+    }
+
     private func email() {
-        if load.invoiceNumber == nil { load.invoiceNumber = BusinessInfo.takeInvoiceNumber() }
+        assignNumberIfNeeded()
         let number = load.invoiceNumber ?? ""
         guard let url = write(number: number) else { return }
         let invoice = invoice(number: number)

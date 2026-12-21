@@ -198,8 +198,8 @@ final class StateMilesReportTests: XCTestCase {
         XCTAssertEqual(mpg, 1000.0 / 165, accuracy: 0.0001)
         let il = report.rows[0], wi = report.rows[1], indiana = report.rows[2]
         XCTAssertEqual(report.fuelUsed(il)! / gallon, 600 / mpg, accuracy: 0.001)
-        XCTAssertEqual(report.netFuel(wi)! / gallon, 400 / mpg - 50, accuracy: 0.001)
-        XCTAssertEqual(report.netFuel(indiana)! / gallon, -10, accuracy: 0.001)
+        XCTAssertEqual((report.fuelUsed(wi)! - wi.fuelBought) / gallon, 400 / mpg - 50, accuracy: 0.001)
+        XCTAssertEqual((report.fuelUsed(indiana)! - indiana.fuelBought) / gallon, -10, accuracy: 0.001)
     }
 
     func testNoFuelMeansNoEconomy() {

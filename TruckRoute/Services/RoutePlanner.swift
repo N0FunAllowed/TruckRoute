@@ -22,6 +22,9 @@ final class RoutePlanner {
     /// since been delivered is still part of the plan, not a change to it:
     /// see `boardLoads(from:)`.
     private(set) var plannedLoadIDs: Set<ObjectIdentifier> = []
+    /// Held so a deleted load's memory can't go to a new load while the
+    /// route still names it: stops know their load by `ObjectIdentifier`.
+    @ObservationIgnored private var plannedLoads: [Load] = []
 
     private let coordinateResolver: LoadCoordinateResolver
 
@@ -41,8 +44,10 @@ final class RoutePlanner {
     /// Loads are grouped by pickup day so the truck never runs a Friday load on
     /// Monday. `RouteOrdering` then decides the order within each day — see
     /// there for the two rules it applies.
-    func plan(loads: [Load], from homeBase: Place) async {
-        guard !isPlanning else { return }
+    /// False when it didn't plan: one was already running, or it failed.
+    @discardableResult
+    func plan(loads: [Load], from homeBase: Place) async -> Bool {
+        guard !isPlanning else { return false }
         isPlanning = true
         errorMessage = nil
         defer {
@@ -61,14 +66,18 @@ final class RoutePlanner {
             route = PlannedRoute()
             plannedSignature = signature
             plannedLoadIDs = ids
-            return
+            plannedLoads = loads
+            return true
         }
 
         do {
             _ = try await build(loads.map(PlanLoad.init), from: homeBase, publishing: true, signature: signature)
             plannedLoadIDs = ids
+            plannedLoads = loads
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -218,6 +227,7 @@ final class RoutePlanner {
         route = nil
         plannedSignature = nil
         plannedLoadIDs = []
+        plannedLoads = []
         errorMessage = nil
     }
 
@@ -225,13 +235,16 @@ final class RoutePlanner {
     /// load's miles onto it, then works out its miles by state in the
     /// background. What the Today and Route tabs run.
     func planBoard(_ allLoads: [Load], from homeBase: Place) async {
+        // Another plan is running (launch and the Today tab both ask):
+        // its route isn't measured yet, so nothing here to record from.
+        guard !isPlanning else { return }
         stateMilesTask?.cancel()
         let planned = allLoads.filter { !$0.isDelivered }
-        await plan(loads: planned, from: homeBase)
         // Only from a plan that just succeeded: after a failure the route
         // on screen is the previous one, and its miles may be stale.
-        if errorMessage == nil, let route {
+        if await plan(loads: planned, from: homeBase), let route {
             Load.recordMiles(from: route, onto: planned)
+            stateMilesTask?.cancel()
             stateMilesTask = Task {
                 await StateMilesRecorder.record(route: route, onto: planned)
             }

@@ -116,8 +116,6 @@ struct TripState {
 
     var done: [TripStop] { stops.filter(\.phase.isDone) }
 
-    /// Every pickup and drop-off is done; only the run home is left.
-    var onlyHomeLeft: Bool { next?.stop.kind == .end }
     var isFinished: Bool { !stops.isEmpty && nextPosition == nil }
     var hasStarted: Bool { stops.contains { $0.phase != .upcoming || $0.departedTowardAt != nil } }
 

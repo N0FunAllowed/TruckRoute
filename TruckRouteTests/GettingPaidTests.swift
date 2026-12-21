@@ -9,6 +9,7 @@ final class PaymentTermsTests: XCTestCase {
         XCTAssertEqual(PaymentTerms.days("Due on receipt"), 0)
         XCTAssertNil(PaymentTerms.days("Quick pay"))
         XCTAssertNil(PaymentTerms.days(""))
+        XCTAssertEqual(PaymentTerms.days("Net 30 from receipt of invoice"), 30)
     }
 }
 
@@ -91,6 +92,18 @@ final class PaymentSpeedTests: XCTestCase {
         load.markUnpaid()
         XCTAssertFalse(load.isPaid)
         XCTAssertNil(load.paidAt)
+    }
+
+    /// Sending it again to chase payment keeps the first dates.
+    @MainActor
+    func testSendingAgainKeepsTheDueDate() {
+        let load = Load()
+        let first = Date(timeIntervalSince1970: 1_800_000_000)
+        load.recordInvoiceSent(at: first, terms: "Net 30")
+        let due = load.invoiceDueAt
+        load.recordInvoiceSent(at: first.addingTimeInterval(35 * 86_400), terms: "Net 30")
+        XCTAssertEqual(load.invoicedAt, first)
+        XCTAssertEqual(load.invoiceDueAt, due)
     }
 }
 

@@ -236,7 +236,16 @@ struct LoadListView: View {
     }
 
     private func toggleDelivered(_ load: Load) {
-        if load.isDelivered { load.markUndelivered() } else { load.markDelivered() }
+        if load.isDelivered {
+            load.markUndelivered()
+        } else if Calendar.current.isDateInToday(load.pickupDate) || load.pickupDate > .now {
+            load.markDelivered()
+        } else {
+            // Run on a day gone by: no time, like Today's "Already
+            // delivered". Stamping now would put the wrong date on the
+            // invoice and into detention.
+            load.isDelivered = true
+        }
     }
 
     private func saveForReuse(_ load: Load) {

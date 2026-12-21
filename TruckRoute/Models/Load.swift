@@ -147,9 +147,7 @@ extension Load {
 }
 
 extension Load {
-    /// Marks the load delivered now, unless it already was. The drop-off's
-    /// arrival is filled in too when nothing recorded it, so the stop
-    /// doesn't read as still to come.
+    /// Marks the load delivered now, unless it already was.
     func markDelivered(at date: Date = .now) {
         isDelivered = true
         if deliveredAt == nil { deliveredAt = date }

@@ -94,7 +94,7 @@ final class TripProgressTests: XCTestCase {
     func testTheRunHomeIsDoneOnlyAfterTheLastDelivery() {
         let delivered = LoadProgress(leftPickup: at(1), deliveredAt: at(5.5), isDelivered: true)
         var trip = state([a: delivered, b: delivered])
-        XCTAssertTrue(trip.onlyHomeLeft)
+        XCTAssertEqual(trip.next?.stop.kind, .end)
         XCTAssertFalse(trip.isFinished)
 
         // Back at the yard from an earlier trip doesn't count.

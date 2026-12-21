@@ -6,13 +6,15 @@ enum PaymentTerms {
 
     /// Days from the invoice to payment, or nil for terms that don't say
     /// ("Quick pay", "As agreed").
+    /// A Net period wins over "receipt": "Net 30 from receipt" is 30 days.
     static func days(_ terms: String) -> Int? {
-        if terms.lowercased().contains("receipt") { return 0 }
         let range = NSRange(terms.startIndex..., in: terms)
-        guard let match = net.firstMatch(in: terms, range: range),
-              let digits = Range(match.range(at: 1), in: terms),
-              let days = Int(terms[digits]), days > 0 else { return nil }
-        return days
+        if let match = net.firstMatch(in: terms, range: range),
+           let digits = Range(match.range(at: 1), in: terms),
+           let days = Int(terms[digits]), days > 0 {
+            return days
+        }
+        return terms.lowercased().contains("receipt") ? 0 : nil
     }
 
     static func dueDate(sent: Date, terms: String, calendar: Calendar = .current) -> Date? {
@@ -66,7 +68,10 @@ extension Load {
         PaymentStatus.of(isPaid: isPaid, invoicedAt: invoicedAt, dueAt: paymentDue, now: now)
     }
 
+    /// The first send sets the dates. Sending it again to chase payment
+    /// mustn't push the due date back.
     func recordInvoiceSent(at date: Date = .now, terms: String = BusinessInfo.current().paymentTerms) {
+        guard invoicedAt == nil else { return }
         invoicedAt = date
         invoiceDueAt = PaymentTerms.dueDate(sent: date, terms: terms)
     }

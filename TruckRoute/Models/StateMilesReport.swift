@@ -94,13 +94,6 @@ struct StateMilesReport {
         economy.map { row.distance / $0 }
     }
 
-    /// Fuel used less fuel bought: more than zero is fuel the state is owed
-    /// tax on, less than zero is tax paid at its pumps for fuel burned
-    /// elsewhere, a credit.
-    func netFuel(_ row: Row) -> Double? {
-        fuelUsed(row).map { $0 - row.fuelBought }
-    }
-
     init(quarter: Quarter, entries: [StateMilesEntry], fuel: [FuelEntry] = [], calendar: Calendar = .current) {
         self.quarter = quarter
         let inQuarter = entries.filter { Quarter(containing: $0.date, calendar: calendar) == quarter }

@@ -2,6 +2,32 @@ import XCTest
 @testable import TruckRoute
 
 final class FuelReceiptParserTests: XCTestCase {
+    /// The ticket total includes DEF; the fuel is the diesel line's amount.
+    func testTicketTotalWithDEFIsNotTheFuelCost() {
+        let text = """
+        PILOT TRAVEL CENTER
+        JOLIET, IL 60435
+        DSL 110.512 3.759 415.41
+        DEF 5.000 4.199 21.00
+        TOTAL 436.41
+        """
+        let receipt = FuelReceiptParser.parse(text)
+        XCTAssertEqual(receipt.total, 415.41)
+        XCTAssertEqual(receipt.pricePerUnit, 3.759)
+    }
+
+    /// No unit printed at a Canadian pump: litres, not gallons.
+    func testCanadianReceiptWithNoUnitIsLitres() {
+        let text = """
+        PETRO-CANADA
+        Woodstock, ON N4S 7W3
+        DSL 410.512 1.659 681.04
+        """
+        let receipt = FuelReceiptParser.parse(text)
+        XCTAssertEqual(receipt.jurisdiction, "ON")
+        XCTAssertEqual(receipt.litres ?? 0, 410.512, accuracy: 0.001)
+    }
+
     private let gallon = FuelVolume.litresPerGallon
 
     func testATruckStopReceiptWithDEFOnIt() {

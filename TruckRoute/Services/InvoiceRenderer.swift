@@ -41,10 +41,13 @@ struct BusinessInfo: Equatable {
 
     var isSet: Bool { !name.trimmed.isEmpty }
 
-    /// Hands out the next invoice number and moves the counter on.
-    static func takeInvoiceNumber(_ defaults: UserDefaults = .standard) -> String {
+    /// Hands out the next invoice number and moves the counter on. The
+    /// counter is per phone, so it also skips past the highest number on
+    /// any load, which iCloud may have brought from another phone.
+    static func takeInvoiceNumber(after used: [String] = [], _ defaults: UserDefaults = .standard) -> String {
         let stored = defaults.integer(forKey: Key.nextInvoiceNumber)
-        let number = stored > 0 ? stored : firstInvoiceNumber
+        let highest = used.compactMap { Int($0.trimmed) }.max() ?? 0
+        let number = max(stored > 0 ? stored : firstInvoiceNumber, highest + 1)
         defaults.set(number + 1, forKey: Key.nextInvoiceNumber)
         return String(number)
     }

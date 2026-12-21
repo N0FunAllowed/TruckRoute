@@ -333,7 +333,10 @@ struct TodayView: View {
         let load = trip.stop.loadID.flatMap { loadsByID[$0] }
         switch trip.stop.kind {
         case .pickup:
+            // Arriving at the drop-off also marks the pickup done, so
+            // undoing the pickup undoes that too.
             load?.leftPickup = nil
+            load?.arrivedAtDropoff = nil
         case .dropoff:
             load?.markUndelivered()
             if justDelivered === load { justDelivered = nil }

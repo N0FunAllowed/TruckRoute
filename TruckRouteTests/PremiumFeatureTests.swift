@@ -137,6 +137,9 @@ final class InvoiceTests: XCTestCase {
         let defaults = UserDefaults(suiteName: "InvoiceTests-\(UUID())")!
         XCTAssertEqual(BusinessInfo.takeInvoiceNumber(defaults), "1001")
         XCTAssertEqual(BusinessInfo.takeInvoiceNumber(defaults), "1002")
+        // Another phone already used 1002 to 1010.
+        XCTAssertEqual(BusinessInfo.takeInvoiceNumber(after: ["1002", "1010", "INV-7"], defaults), "1011")
+        XCTAssertEqual(BusinessInfo.takeInvoiceNumber(defaults), "1012")
     }
 }
 

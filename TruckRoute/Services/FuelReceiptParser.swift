@@ -33,8 +33,11 @@ enum FuelReceiptParser {
         let fuel = fuelLine(in: lines)
         var volume = fuel?.volume
         var price = fuel?.price ?? unitPrice(in: lines)
-        var total = total(in: lines) ?? fuel?.amount
-        let isLitres = fuel?.isLitres ?? false
+        // The fuel's own total, then the diesel line's amount, and only then
+        // the ticket's: that one includes DEF and anything from the store.
+        var total = total(in: lines, tiers: [fuelTotalWords]) ?? fuel?.amount ?? total(in: lines)
+        // With no unit printed, a Canadian pump sold litres.
+        let isLitres = fuel?.isLitres ?? address.map { canadianProvinces.contains($0.code) } ?? false
 
         // Two of the three give the third.
         if volume == nil, let total, let price, price > 0 { volume = (total / price * 1000).rounded() / 1000 }
@@ -57,8 +60,11 @@ enum FuelReceiptParser {
         var volume: Double?
         var price: Double?
         var amount: Double?
-        var isLitres = false
+        /// Nil when the receipt doesn't print a unit.
+        var isLitres: Bool?
     }
+
+    private static let canadianProvinces: Set<String> = ["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"]
 
     private static let volumeWithUnit = try! NSRegularExpression(
         pattern: "(\\d{1,4}(?:[.,]\\d{1,3})?)\\s*(gallons|gallon|gals|gal|g|litres|liters|litre|liter|ltr|l)\\b",
@@ -130,7 +136,7 @@ enum FuelReceiptParser {
         if result.price == nil, let price = threePlaces.first(where: { $0 > 0.5 && $0 < 10 && $0 != result.volume }) {
             result.price = price
         }
-        if let amount = numbers.filter({ $0.places == 2 && $0.value != result.price }).map(\.value).max(),
+        if let amount = numbers.filter({ $0.places == 2 && $0.value != result.price && $0.value != result.volume }).map(\.value).max(),
            amount > (result.price ?? 0) {
             result.amount = amount
         }
@@ -159,11 +165,10 @@ enum FuelReceiptParser {
     /// The fuel's own total when the receipt gives one ("Fuel total",
     /// "Diesel sale"), since a DEF or a coffee on the same ticket isn't
     /// fuel; otherwise the ticket's total.
-    static func total(in lines: [String]) -> Double? {
-        let tiers: [[String]] = [
-            ["fuel total", "fuel sale", "diesel total", "diesel sale", "fuel amount", "pump total", "pump sale"],
-            ["total sale", "total due", "amount due", "grand total", "total", "sale amount", "amount", "sale"],
-        ]
+    private static let fuelTotalWords = ["fuel total", "fuel sale", "diesel total", "diesel sale", "fuel amount", "pump total", "pump sale"]
+    private static let ticketTotalWords = ["total sale", "total due", "amount due", "grand total", "total", "sale amount", "amount", "sale"]
+
+    static func total(in lines: [String], tiers: [[String]] = [fuelTotalWords, ticketTotalWords]) -> Double? {
         for word in tiers.joined() {
             for (index, line) in lines.enumerated() {
                 let lower = line.lowercased()

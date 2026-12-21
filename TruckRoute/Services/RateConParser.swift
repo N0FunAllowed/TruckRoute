@@ -103,8 +103,11 @@ enum RateConParser {
     private struct Heading { let line: Int; let section: Section }
     private struct Found<Value> { let line: Int; let value: Value }
 
-    private static let pickupWords = ["pick up", "pickup", "pick-up", "shipper", "origin", "load at", "loading", "ship from", "pu "]
-    private static let deliveryWords = ["delivery", "deliver to", "consignee", "receiver", "destination", "drop off", "drop-off", "dropoff", "unload", "ship to", "so ", "del "]
+    private static let pickupWords = ["pick up", "pickup", "pick-up", "shipper", "origin", "load at", "loading", "ship from"]
+    private static let deliveryWords = ["delivery", "deliveries", "deliver to", "consignee", "receiver", "destination", "drop off", "drop-off", "dropoff", "unload", "unloading", "ship to"]
+    /// Too short to trust anywhere but at the start of a line.
+    private static let pickupAbbreviations = ["pu"]
+    private static let deliveryAbbreviations = ["so", "del"]
 
     /// Lines that start a pickup or delivery part of the page. A heading is
     /// short, or ends in a colon, or starts with the word; a sentence that
@@ -112,11 +115,11 @@ enum RateConParser {
     private static func sections(in lines: [String]) -> [Heading] {
         var headings: [Heading] = []
         for (index, line) in lines.enumerated() {
-            let lower = line.lowercased() + " "
+            let lower = line.lowercased()
             let looksLikeHeading = line.count <= 40 || line.contains(":")
             guard looksLikeHeading else { continue }
-            let pickupHit = pickupWords.first { lower.hasPrefix($0) || lower.contains(" \($0)") || lower.contains("\($0):") }
-            let deliveryHit = deliveryWords.first { lower.hasPrefix($0) || lower.contains(" \($0)") || lower.contains("\($0):") }
+            let pickupHit = hit(pickupWords, abbreviations: pickupAbbreviations, in: lower)
+            let deliveryHit = hit(deliveryWords, abbreviations: deliveryAbbreviations, in: lower)
             // "Pickup and delivery" in a title says nothing about this line.
             if let pickupHit, deliveryHit == nil, !lower.contains("number") || pickupHit == "shipper" {
                 headings.append(Heading(line: index, section: .pickup))
@@ -125,6 +128,24 @@ enum RateConParser {
             }
         }
         return headings
+    }
+
+    /// The first of the words the line has as a whole word, so "Original
+    /// BOL" isn't an origin; abbreviations only where the line starts.
+    private static func hit(_ words: [String], abbreviations: [String], in lower: String) -> String? {
+        words.first { hasWord($0, in: lower) }
+            ?? abbreviations.first { lower.hasPrefix($0) && hasWord($0, in: String(lower.prefix($0.count + 1))) }
+    }
+
+    private static func hasWord(_ word: String, in text: String) -> Bool {
+        var searchStart = text.startIndex
+        while let range = text.range(of: word, range: searchStart..<text.endIndex) {
+            let before = range.lowerBound == text.startIndex ? nil : text[text.index(before: range.lowerBound)]
+            let after = range.upperBound == text.endIndex ? nil : text[range.upperBound]
+            if !(before?.isLetter ?? false), !(after?.isLetter ?? false) { return true }
+            searchStart = range.upperBound
+        }
+        return false
     }
 
     private static func section(at line: Int, in headings: [Heading]) -> Section? {

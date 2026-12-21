@@ -168,7 +168,7 @@ final class TripSync {
             : []
         if reminders != lastReminders {
             lastReminders = reminders
-            Task { await Self.schedule(reminders, prefix: TripReminders.prefix, level: .timeSensitive) }
+            enqueue(reminders, prefix: TripReminders.prefix, level: .timeSensitive)
         }
     }
 
@@ -187,7 +187,7 @@ final class TripSync {
         let reminders = ReminderSettings.isOverdueInvoicesEnabled ? PaymentReminders.plan(invoices, now: now) : []
         guard reminders != lastPaymentReminders else { return }
         lastPaymentReminders = reminders
-        Task { await Self.schedule(reminders, prefix: PaymentReminders.prefix, level: .active) }
+        enqueue(reminders, prefix: PaymentReminders.prefix, level: .active)
     }
 
     /// Forgets what was last sent, so the next update sends it all again:
@@ -203,6 +203,18 @@ final class TripSync {
     func invalidateIfSettingsChanged(_ settings: AnyHashable) {
         if let lastSettings, lastSettings != settings { invalidate() }
         lastSettings = settings
+    }
+
+    private var scheduling: [String: Task<Void, Never>] = [:]
+
+    /// One at a time per kind: two runs interleaving could let the older
+    /// add its reminders back after the newer cleared them.
+    private func enqueue(_ reminders: [TripReminder], prefix: String, level: UNNotificationInterruptionLevel) {
+        let previous = scheduling[prefix]
+        scheduling[prefix] = Task {
+            await previous?.value
+            await Self.schedule(reminders, prefix: prefix, level: level)
+        }
     }
 
     private static func schedule(_ reminders: [TripReminder], prefix: String, level: UNNotificationInterruptionLevel) async {

@@ -2,6 +2,24 @@ import XCTest
 @testable import TruckRoute
 
 final class RateConParserTests: XCTestCase {
+    /// "Original" isn't "origin": the consignee's address stays the delivery.
+    func testAWordContainingAHeadingIsNotOne() {
+        let text = """
+        Shipper
+        Prairie Foods DC
+        2450 Eola Rd
+        Aurora, IL 60502
+        Consignee
+        Original BOL required
+        Badger Paper Co.
+        5100 52nd St
+        Kenosha, WI 53144
+        """
+        let result = RateConParser.parse(text)
+        XCTAssertEqual(result.pickup.address?.contains("60502"), true, result.pickup.address ?? "nil")
+        XCTAssertEqual(result.delivery.address?.contains("53144"), true, result.delivery.address ?? "nil")
+    }
+
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
