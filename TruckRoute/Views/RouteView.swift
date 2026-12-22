@@ -13,7 +13,13 @@ struct RouteView: View {
     @AppStorage(DrivingRules.storageKey) private var followsDrivingRules = true
 
     private var costs: OperatingCosts { OperatingCosts(perMeter: costPerMeter) }
-    @State private var planner = RoutePlanner()
+    @Environment(RoutePlanner.self) private var planner
+    @State private var isChoosingHomeBase = false
+    @State private var isShowingSettings = false
+    /// The board the Route tab last planned by itself, so a plan that failed
+    /// isn't retried (and its alert shown again) on every visit. Changing
+    /// the loads or the yard lets it try again; Plan route always does.
+    @State private var autoPlannedSignature: Int?
 
     private var homeBase: Place? {
         places.first(where: \.isHomeBase)
@@ -29,30 +35,33 @@ struct RouteView: View {
     /// on screen — it's still the last honest answer, and throwing it away
     /// mid-week would be worse — but it stops presenting itself as current.
     private var isStale: Bool {
-        guard let planned = planner.plannedSignature, let homeBase else { return false }
+        guard let homeBase else { return false }
         // The stored setting is passed in rather than read inside signature()
         // so this view depends on it and redraws the moment it's toggled.
-        return planned != RoutePlanner.signature(
-            loads: loads,
-            homeBase: homeBase,
-            rules: followsDrivingRules ? .us : nil
-        )
+        return planner.isStale(allLoads: allLoads, homeBase: homeBase, rules: followsDrivingRules ? .us : nil)
+    }
+
+    private var trip: TripState? {
+        planner.route.map { TripProgress.state(route: $0, progress: LoadProgress.lookup(allLoads), finishedAt: TripFinish.date) }
     }
 
     var body: some View {
         NavigationStack {
             Group {
                 if homeBase == nil {
-                    ContentUnavailableView(
-                        "Set your home base",
-                        systemImage: "house",
-                        description: Text("The route starts from your yard. Pick it in Settings.")
-                    )
-                } else if loads.isEmpty {
+                    ContentUnavailableView {
+                        Label("Set your home base", systemImage: "house")
+                    } description: {
+                        Text("Every route starts from your yard and comes back to it.")
+                    } actions: {
+                        Button("Set home base") { isChoosingHomeBase = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                } else if loads.isEmpty && planner.route?.stops.isEmpty != false {
                     ContentUnavailableView(
                         "Nothing to route",
                         systemImage: "map",
-                        description: Text("Add some loads first.")
+                        description: Text("Loads you add on the Loads tab show up here, ready to put in order.")
                     )
                 } else if let route = planner.route {
                     routeDetail(route)
@@ -64,10 +73,32 @@ struct RouteView: View {
                     } actions: {
                         Button("Plan route", action: planRoute)
                             .buttonStyle(.borderedProminent)
+                            .disabled(planner.isPlanning)
+                    }
+                    // Nothing on screen yet, so there's nothing to compare a
+                    // plan against: just make one. Legs measured before, even
+                    // in an earlier launch, are reused, so this is usually
+                    // immediate. After a failure the button stays for a retry.
+                    .onAppear {
+                        guard let homeBase, planner.errorMessage == nil else { return }
+                        let signature = RoutePlanner.signature(
+                            loads: loads,
+                            homeBase: homeBase,
+                            rules: followsDrivingRules ? .us : nil
+                        )
+                        guard signature != autoPlannedSignature else { return }
+                        autoPlannedSignature = signature
+                        planRoute()
                     }
                 }
             }
             .navigationTitle("Route")
+            .sheet(isPresented: $isChoosingHomeBase) {
+                HomeBaseSheet()
+            }
+            .sheet(isPresented: $isShowingSettings) {
+                SettingsView()
+            }
             .toolbar {
                 if let route = planner.route, !route.stops.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
@@ -127,6 +158,38 @@ struct RouteView: View {
                 }
             }
 
+            if planner.wentOffline, route.unmeasuredLegs > 0 {
+                Section {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("No internet connection")
+                                .font(.subheadline.weight(.semibold))
+                            Text("\(route.unmeasuredLegs) drive\(route.unmeasuredLegs == 1 ? "" : "s") couldn't be measured, so miles and arrival times are incomplete. Replan once you have signal.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "wifi.slash")
+                    }
+                    .foregroundStyle(.orange)
+                }
+            }
+
+            Section {
+                RouteStats(route: route, unit: unit, costs: costs)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                    // Totals fill in as legs are measured; until they're all in,
+                    // "0 mi" or a part-total would read as the answer.
+                    .redacted(reason: planner.isPlanning ? .placeholder : [])
+                // What the route pays means little until what it costs to
+                // run is known, and Settings is a tab away; this goes there.
+                if !costs.isSet, route.totalRate != nil {
+                    Button("Set your cost per \(unit.abbreviation)", systemImage: "gearshape") {
+                        isShowingSettings = true
+                    }
+                }
+            }
+
             Section {
                 RouteMapView(stops: route.stops)
                     .frame(height: 260)
@@ -134,11 +197,12 @@ struct RouteView: View {
             }
 
             Section {
+                let phases = Dictionary(uniqueKeysWithValues: (trip?.stops ?? []).map { ($0.routeIndex, $0.phase) })
                 ForEach(Array(route.stops.enumerated()), id: \.element.id) { index, stop in
-                    RouteStopRow(index: index, stop: stop, unit: unit, costs: costs)
+                    RouteStopRow(index: index, stop: stop, unit: unit, costs: costs, phase: phases[index])
                 }
             } header: {
-                Text("\(route.workingStopCount) stops")
+                Text("\(route.workingStopCount) stop\(route.workingStopCount == 1 ? "" : "s")")
             } footer: {
                 RouteSummary(route: route, unit: unit, costs: costs)
             }
@@ -160,15 +224,126 @@ struct RouteView: View {
 
     private func planRoute() {
         guard let homeBase else { return }
-        let planned = loads
-        Task {
-            await planner.plan(loads: planned, from: homeBase)
-            // Only from a plan that just succeeded: after a failure the route
-            // on screen is the previous one, and its miles may be stale.
-            if planner.errorMessage == nil, let route = planner.route {
-                Load.recordMiles(from: route, onto: planned)
+        let all = allLoads
+        Task { await planner.planBoard(all, from: homeBase) }
+    }
+}
+
+/// The handful of numbers a driver looks at first, big enough to read at a
+/// glance, above the map and the stop-by-stop detail.
+private struct RouteStats: View {
+    let route: PlannedRoute
+    let unit: DistanceUnit
+    let costs: OperatingCosts
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Group {
+            // Two columns of title-sized numbers don't fit at the largest
+            // text sizes; stacking keeps every word whole.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 14) {
+                    distance
+                    driving
+                    if route.totalRate != nil {
+                        pays
+                        keeps
+                    }
+                }
+            } else {
+                Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 14) {
+                    GridRow {
+                        distance
+                        driving
+                    }
+                    if route.totalRate != nil {
+                        GridRow {
+                            pays
+                            keeps
+                        }
+                    }
+                }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var distance: some View {
+        StatTile(
+            title: "Distance",
+            value: Format.distance(route.totalDistance, in: unit),
+            detail: route.emptyDistance > 0
+                ? "\(Format.distance(route.emptyDistance, in: unit)) empty"
+                : nil
+        )
+    }
+
+    private var driving: some View {
+        StatTile(
+            title: "Driving",
+            value: Format.duration(route.totalTravelTime),
+            detail: "\(route.workingStopCount) stop\(route.workingStopCount == 1 ? "" : "s")"
+        )
+    }
+
+    private var pays: some View {
+        StatTile(
+            title: "Pays",
+            value: route.totalRate.map { Format.money($0) } ?? "—",
+            detail: route.rate(per: unit).map { Format.rate($0, per: unit) },
+            tint: .green
+        )
+    }
+
+    @ViewBuilder
+    private var keeps: some View {
+        if let profit = route.profit(costs) {
+            StatTile(
+                title: "You keep",
+                value: Format.money(profit),
+                // With only tolls and lumper fees taken off, "you keep" would
+                // otherwise read as take-home with fuel already paid.
+                detail: costs.isSet
+                    ? route.profit(per: unit, costs: costs).map { Format.rate($0, per: unit) }
+                    : "Before running costs",
+                tint: profit >= 0 ? .green : .red
+            )
+        } else {
+            StatTile(
+                title: "You keep",
+                value: "—",
+                detail: "Needs your cost per \(unit.abbreviation)"
+            )
+        }
+    }
+}
+
+private struct StatTile: View {
+    let title: LocalizedStringKey
+    let value: String
+    var detail: String? = nil
+    var tint: Color = .primary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            Text(value)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if let detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -179,24 +354,14 @@ private struct RouteSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("\(Format.distance(route.totalDistance, in: unit)) · \(Format.duration(route.totalTravelTime)) driving")
             if route.emptyDistance > 0, let share = route.deadheadShare {
                 Text("\(Format.distance(route.loadedDistance, in: unit)) loaded · \(Format.distance(route.emptyDistance, in: unit)) empty (\(Format.percent(share)) deadhead)")
             }
-            if let total = route.totalRate, let perUnit = route.rate(per: unit) {
-                Text("\(Format.money(total)) · \(Format.rate(perUnit, per: unit)) loaded + empty")
-                    .fontWeight(.semibold)
-            }
-            if let profit = route.profit(costs) {
-                Text("Costs \(Format.money(route.totalCosts(costs))) · you keep \(Format.money(profit))"
-                    + (route.profit(per: unit, costs: costs).map { " · \(Format.rate($0, per: unit))" } ?? ""))
-                    .fontWeight(.semibold)
-                    .foregroundStyle(profit >= 0 ? Color.green : Color.red)
+            if costs.isSet, route.profit(costs) != nil {
+                Text("Costs \(Format.money(route.totalCosts(costs))): \(Format.rate(costs.perUnit(unit), per: unit)) on every \(unit.singular) driven, plus each load's extras.")
                 if let emptyCost = route.emptyMilesCost(costs), emptyCost > 0 {
-                    Text("Empty miles cost you \(Format.money(emptyCost)), the run home included.")
+                    Text("Driving empty cost you \(Format.money(emptyCost)), the run home included.")
                 }
-            } else if route.totalRate != nil {
-                Text("Add your cost per \(unit.singular) in Settings to see what you keep.")
             }
             if route.unmeasuredLegs > 0 {
                 Text("\(route.unmeasuredLegs) leg\(route.unmeasuredLegs == 1 ? "" : "s") couldn't be measured, so these totals are low.")
@@ -205,7 +370,7 @@ private struct RouteSummary: View {
             Text("Miles and drive times are car estimates; they don't account for truck restrictions.")
                 .foregroundStyle(.secondary)
             if route.stopsWithUnknownSchedule > 0 {
-                Text("\(route.stopsWithUnknownSchedule) stop\(route.stopsWithUnknownSchedule == 1 ? "" : "s") have no arrival time, because the drive to them couldn't be measured.")
+                Text("\(route.stopsWithUnknownSchedule) \(route.stopsWithUnknownSchedule == 1 ? "stop has" : "stops have") no arrival time, because the drive there couldn't be measured.")
                     .foregroundStyle(.orange)
             }
         }
@@ -217,12 +382,19 @@ private struct RouteStopRow: View {
     let stop: RouteStop
     let unit: DistanceUnit
     let costs: OperatingCosts
+    /// How far the trip has got with this stop, from the Today tab.
+    var phase: StopPhase? = nil
     @AppStorage(NavigationApp.storageKey) private var navigationApp = NavigationApp.appleMaps
     @Environment(\.openURL) private var openURL
+    /// Grows with the text size so the stop number always fits inside it.
+    @ScaledMetric(relativeTo: .caption) private var badgeSize = 24.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let travelTime = stop.travelTime, let distance = stop.distance {
+                // A pickup at the yard itself has a leg of nothing; saying
+                // "Empty 0 mi · 0 min" about it is just noise.
+                if distance >= 100 || travelTime >= 60 {
                 HStack(spacing: 4) {
                     if stop.isDeadheadLeg {
                         Image(systemName: "arrow.right.to.line")
@@ -233,6 +405,7 @@ private struct RouteStopRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(stop.isDeadheadLeg ? Color.orange : Color.secondary)
+                }
                 if let note = stop.requiredStopsNote {
                     Label("Driving limits: \(note)", systemImage: "bed.double")
                         .font(.caption)
@@ -245,17 +418,26 @@ private struct RouteStopRow: View {
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("\(index)")
-                    .font(.caption.monospacedDigit().bold())
-                    .foregroundStyle(.white)
-                    .frame(width: 24, height: 24)
-                    .background(color, in: .circle)
+                Group {
+                    if phase?.isDone == true {
+                        Image(systemName: "checkmark")
+                            .font(.caption.bold())
+                    } else {
+                        Text("\(index)")
+                            .font(.caption.monospacedDigit().bold())
+                    }
+                }
+                .foregroundStyle(.white)
+                .frame(minWidth: badgeSize, minHeight: badgeSize)
+                .background(phase?.isDone == true ? Color.secondary : stop.kind.color, in: .circle)
+                .accessibilityLabel(phase?.isDone == true ? "Stop \(index), done" : "Stop \(index)")
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(stop.kind.label)\(stop.loadReference.map { " · \($0)" } ?? "")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Text(stop.placeName).font(.subheadline.bold())
+                        .strikethrough(phase?.isDone == true, color: .secondary)
                     Text(stop.address)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -269,12 +451,31 @@ private struct RouteStopRow: View {
                             .font(.caption)
                             .foregroundStyle(.orange)
                     } else if let arrival = stop.scheduledArrival {
-                        Label(
-                            Format.time(arrival, listedUnder: stop.day),
-                            systemImage: stop.isLate ? "exclamationmark.triangle.fill" : "clock"
-                        )
+                        // An HStack rather than a Label: a Label's icon
+                        // column left a wide gap before a short time.
+                        HStack(spacing: 4) {
+                            Image(systemName: stop.isLate ? "exclamationmark.triangle.fill" : "clock")
+                            Text(Format.time(arrival, listedUnder: stop.day))
+                            if stop.isLate {
+                                Text("· late")
+                            }
+                        }
                         .font(.caption)
                         .foregroundStyle(stop.isLate ? Color.red : Color.secondary)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(stop.isLate
+                            ? "Arrives \(Format.time(arrival, listedUnder: stop.day)), late"
+                            : "Arrives \(Format.time(arrival, listedUnder: stop.day))")
+                    } else if stop.kind == .start, let departure = stop.scheduledDeparture {
+                        // With the weekday: the yard has no day heading of
+                        // its own, and the route may start days from now.
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock")
+                            Text("Leave \(Format.time(departure, listedUnder: nil))")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityElement(children: .combine)
                     }
                     if let rate = stop.loadRate, stop.kind == .dropoff {
                         Text(stop.rate(per: unit).map { "\(Format.money(rate)) · \(Format.rate($0, per: unit))" }
@@ -302,23 +503,11 @@ private struct RouteStopRow: View {
         .padding(.vertical, 2)
     }
 
-    private var color: Color {
-        switch stop.kind {
-        case .start, .end: .gray
-        case .pickup: .blue
-        case .dropoff: .green
-        }
-    }
-
     private func openInMaps() {
-        if let url = navigationApp.directionsURL(to: stop.coordinate) {
-            openURL(url)
-            return
-        }
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: stop.coordinate))
-        item.name = stop.placeName.isEmpty ? stop.address : stop.placeName
-        item.openInMaps(launchOptions: [
-            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving
-        ])
+        navigationApp.openDirections(
+            to: stop.coordinate,
+            name: stop.placeName.isEmpty ? stop.address : stop.placeName,
+            openURL: openURL
+        )
     }
 }

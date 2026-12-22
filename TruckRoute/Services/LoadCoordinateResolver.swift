@@ -15,7 +15,7 @@ import CoreLocation
 /// The geocoder is injected so this is testable without a network call or a
 /// live `CLGeocoder`/MapKit round trip.
 ///
-/// The resolving methods are `@MainActor` because they read and write a
+/// `resolve` is `@MainActor` because it reads and writes a
 /// `Place` that belongs to the main model context. A plain `async` method
 /// doesn't inherit its caller's actor, so even called from the main-actor
 /// `RoutePlanner` it would run on a background executor and touch SwiftData
@@ -40,31 +40,5 @@ struct LoadCoordinateResolver {
         let coordinate = try await geocoder(place.address)
         place.coordinate = coordinate
         return coordinate
-    }
-
-    @MainActor
-    func resolvePickup(of load: Load) async throws -> CLLocationCoordinate2D {
-        guard let pickup = load.pickup else {
-            throw LoadCoordinateError.missingPlace(role: "pickup")
-        }
-        return try await resolve(pickup)
-    }
-
-    @MainActor
-    func resolveDropoff(of load: Load) async throws -> CLLocationCoordinate2D {
-        guard let dropoff = load.dropoff else {
-            throw LoadCoordinateError.missingPlace(role: "drop-off")
-        }
-        return try await resolve(dropoff)
-    }
-}
-
-enum LoadCoordinateError: LocalizedError {
-    case missingPlace(role: String)
-
-    var errorDescription: String? {
-        switch self {
-        case .missingPlace(let role): "No \(role) address set."
-        }
     }
 }

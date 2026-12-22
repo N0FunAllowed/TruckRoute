@@ -26,6 +26,9 @@ struct MapPlacePicker: View {
     /// What's already known about `start`, so it isn't looked up again.
     var startName: String?
     var startAddress: String?
+    /// Something to search for straight away, such as an address typed on
+    /// the form that couldn't be found as written.
+    var initialQuery: String?
     let onPick: (PickedPlace) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -48,6 +51,7 @@ struct MapPlacePicker: View {
     @State private var lookupID = 0
 
     @State private var query = ""
+    @State private var isSearching = false
     @State private var completer = AddressCompleter()
 
     /// How far the map can drift off a named place before it counts as moved.
@@ -79,6 +83,8 @@ struct MapPlacePicker: View {
                 .onMapCameraChange(frequency: .onEnd) { context in
                     let underPin = pinPoint.flatMap { proxy.convert($0, from: .global) }
                     cameraSettled(at: underPin ?? context.region.center)
+                    // Search where the map is, as Maps does.
+                    completer.bias(toward: context.region)
                 }
                 .onChange(of: selectedFeature) { _, feature in
                     if let feature { choose(feature) }
@@ -97,6 +103,7 @@ struct MapPlacePicker: View {
                 }
                 .searchable(
                     text: $query,
+                    isPresented: $isSearching,
                     placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Search for a place or address"
                 )
@@ -106,11 +113,11 @@ struct MapPlacePicker: View {
                             choose(suggestion)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(suggestion.title).foregroundStyle(.primary)
+                                Text(suggestion.title).foregroundStyle(Color.primary)
                                 if !suggestion.subtitle.isEmpty {
                                     Text(suggestion.subtitle)
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.secondary)
                                 }
                             }
                         }
@@ -142,10 +149,13 @@ struct MapPlacePicker: View {
             if let named {
                 if let name = named.name {
                     Text(name).font(.headline)
+                    Text(named.address)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    // A street address picked from the search has no other name.
+                    Text(named.address).font(.headline)
                 }
-                Text(named.address)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
             } else if isLookingUp {
                 HStack(spacing: 8) {
                     ProgressView()
@@ -193,6 +203,11 @@ struct MapPlacePicker: View {
     // MARK: Moving around
 
     private func openAtStart() {
+        if let initialQuery, !initialQuery.isEmpty, query.isEmpty {
+            if let start { completer.bias(toward: start) }
+            query = initialQuery
+            isSearching = true
+        }
         guard let start else { return }
         position = .region(MKCoordinateRegion(
             center: start,
@@ -255,7 +270,7 @@ struct MapPlacePicker: View {
             let item = try? await MKMapItemRequest(feature: feature).mapItem
             guard named?.coordinate.latitude == coordinate.latitude,
                   named?.coordinate.longitude == coordinate.longitude else { return }
-            if let address = item?.placemark.title {
+            if let item, let address = GeocodingService.addressLine(item.placemark) ?? item.placemark.title {
                 named?.address = address
             }
         }
@@ -265,11 +280,17 @@ struct MapPlacePicker: View {
         Task {
             guard let item = await completer.resolve(suggestion) else { return }
             let coordinate = item.placemark.coordinate
+            let address = PickedAddress(item: item, suggestion: suggestion).text
             named = PickedPlace(
-                name: item.name,
-                address: item.placemark.title ?? suggestion.title,
+                name: PickedAddress.placeName(
+                    item.name,
+                    isPointOfInterest: item.pointOfInterestCategory != nil,
+                    address: address
+                ),
+                address: address,
                 coordinate: coordinate
             )
+            isSearching = false
             lookupID += 1
             isLookingUp = false
             query = ""

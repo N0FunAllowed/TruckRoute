@@ -6,11 +6,17 @@ struct LoadFormView: View {
     let load: Load?
     /// What a new load starts out as, when it comes from a saved one.
     var prefill: LoadDraft? = nil
+    /// Set when the load was read off a scanned rate confirmation: what
+    /// couldn't be read, and the scan to keep with the load.
+    var scan: ScannedLoad? = nil
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
     @State private var reference = ""
+    @State private var loadNumber = ""
+    @State private var brokerPhone = ""
+    @State private var brokerEmail = ""
     @State private var pickup: Place?
     @State private var dropoff: Place?
     @State private var pickupDate = Date.now
@@ -35,6 +41,18 @@ struct LoadFormView: View {
 
     @State private var isConfirmingDelete = false
     @State private var savedForReuse = false
+    /// The form as it opened, to tell whether Cancel would lose anything.
+    @State private var original: LoadDraft?
+    /// What was typed, alongside the parsed draft: "12OO" in the rate parses
+    /// to nothing, the same as blank, and would otherwise count as no change.
+    @State private var originalText: [String]?
+
+    private var typedText: [String] { [reference, loadNumber, rateText, extraCostText] }
+
+    private var hasChanges: Bool {
+        guard let original, let originalText else { return false }
+        return original != draft || originalText != typedText
+    }
 
     private var canSave: Bool {
         pickup != nil && dropoff != nil && scheduleError == nil && rateError == nil && extraCostError == nil
@@ -69,7 +87,10 @@ struct LoadFormView: View {
             serviceDurationMinutes: serviceDurationMinutes,
             notes: notes,
             rate: MoneyInput.parse(rateText),
-            extraCost: MoneyInput.parse(extraCostText)
+            extraCost: MoneyInput.parse(extraCostText),
+            loadNumber: loadNumber.trimmed,
+            brokerPhone: brokerPhone.trimmed,
+            brokerEmail: brokerEmail.trimmed
         )
     }
 
@@ -95,6 +116,43 @@ struct LoadFormView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let scan {
+                    Section {
+                        Label {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Filled in from your rate confirmation")
+                                    .font(.subheadline.weight(.semibold))
+                                Text(scan.missing.isEmpty
+                                     ? "Check every field against the paperwork before saving."
+                                     : "Couldn't read \(ListFormatter.localizedString(byJoining: scan.missing)). Fill those in, and check the rest against the paperwork.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "doc.text.viewfinder")
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                }
+
+                Section {
+                    TextField("Customer or reference", text: $reference)
+                        .textInputAutocapitalization(.words)
+                    TextField("Load number", text: $loadNumber)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                    TextField("Broker phone", text: $brokerPhone)
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                    TextField("Broker email", text: $brokerEmail)
+                        .keyboardType(.emailAddress)
+                        .textContentType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                } footer: {
+                    Text("History adds up pay by customer, using this. The load number goes on the invoice. The phone and email are for sending updates from Today and the invoice when it's delivered.")
+                }
+
                 Section("Route") {
                     NavigationLink {
                         PlacePicker(title: "Pick Up At", selection: $pickup)
@@ -108,7 +166,7 @@ struct LoadFormView: View {
                     }
                 }
 
-                if let pickup, pickup === dropoff {
+                if let pickup, pickup.isSame(as: dropoff) {
                     Section {
                         Label("Pickup and drop-off are the same address.", systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
@@ -121,12 +179,6 @@ struct LoadFormView: View {
                     if hasPickupWindowEnd {
                         DatePicker("Closes", selection: $pickupWindowEnd)
                     }
-                    Stepper(
-                        "Time on site: \(serviceDurationMinutes) min",
-                        value: $serviceDurationMinutes,
-                        in: 0...480,
-                        step: 15
-                    )
                 } header: {
                     Text("Pickup")
                 } footer: {
@@ -158,15 +210,31 @@ struct LoadFormView: View {
                     }
                 }
 
+                // Its own section: it's the loading at the pickup and the
+                // unloading at the drop-off, and under Pickup it read as the
+                // pickup's alone.
                 Section {
-                    TextField("Rate", text: $rateText)
-                        .keyboardType(.decimalPad)
+                    Stepper(
+                        "Time at each stop: \(serviceDurationMinutes) min",
+                        value: $serviceDurationMinutes,
+                        in: 0...480,
+                        step: 15
+                    )
+                } footer: {
+                    Text("How long loading takes at the pickup, and unloading at the drop-off.")
+                }
+
+                Section {
+                    LabeledContent("Rate") {
+                        MoneyField(placeholder: "Not set", text: $rateText)
+                    }
                     if let rateError {
                         Label(rateError, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
-                    TextField("Extra costs (tolls, lumper)", text: $extraCostText)
-                        .keyboardType(.decimalPad)
+                    LabeledContent("Extra costs") {
+                        MoneyField(placeholder: "None", text: $extraCostText)
+                    }
                     if let extraCostError {
                         Label(extraCostError, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
@@ -174,20 +242,22 @@ struct LoadFormView: View {
                 } header: {
                     Text("Pay")
                 } footer: {
-                    Text("What the load pays, and anything it costs on top of your cost per mile in Settings. The route works out your rate and profit across loaded and empty miles.")
+                    Text("What the load pays, and anything it costs on top of your running costs, like tolls or a lumper fee. The route works out your rate and profit across loaded and empty miles.")
                 }
 
                 LoadCheckSection(candidate: candidate, editing: load)
 
-                Section("Details") {
-                    TextField("Reference or customer", text: $reference)
-                        .textInputAutocapitalization(.words)
-                    TextField("Notes", text: $notes, axis: .vertical)
+                Section("Notes") {
+                    TextField("Contact, dock number, anything else", text: $notes, axis: .vertical)
                         .lineLimit(3...)
                 }
 
+                if let load {
+                    LoadDocumentsSection(load: load)
+                }
+
                 // A load started from a saved one is already saved.
-                if prefill == nil {
+                if prefill == nil || scan != nil {
                     Section {
                         Button(savedForReuse ? "Saved for reuse" : "Save for reuse", systemImage: savedForReuse ? "checkmark" : "star") {
                             saveForReuse()
@@ -195,8 +265,8 @@ struct LoadFormView: View {
                         .disabled(!canSave || savedForReuse)
                     } footer: {
                         Text(savedForReuse
-                            ? "It's in the Saved tab, ready to add on any day."
-                            : "Keeps this load's places, times of day and pay in the Saved tab, so a run you do often is a couple of taps next time.")
+                            ? "It's in your saved loads, under + on the Loads tab."
+                            : "Keeps this load's places, times of day and pay with your saved loads, so a run you do often is a couple of taps next time.")
                     }
                 }
 
@@ -212,13 +282,11 @@ struct LoadFormView: View {
             .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save).disabled(!canSave)
                 }
             }
+            .cancelButton(hasChanges: hasChanges)
             .onAppear(perform: loadExisting)
             // Deleting from the list asks first; deleting from here used to
             // not, even though it's the same irreversible thing.
@@ -243,6 +311,24 @@ struct LoadFormView: View {
             .onChange(of: hasDeliveryWindow) { seedDeliveryWindow() }
             .onChange(of: hasDeliveryDate) { seedDeliveryDeadline() }
         }
+    }
+
+    /// Where a new load's pickup starts out: the next whole hour in the
+    /// working day, 08:00 when it's earlier than that, or 08:00 tomorrow once
+    /// it's evening. "Now", to the minute, is almost never a
+    /// pickup time, and it meant every new load started with an odd time to
+    /// fix by hand.
+    static func suggestedPickup(after now: Date = .now, calendar: Calendar = .current) -> Date {
+        let hour = calendar.component(.hour, from: now)
+        if hour < 7 {
+            return calendar.date(bySettingHour: 8, minute: 0, second: 0, of: now) ?? now
+        }
+        if hour >= 18 {
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+            return calendar.date(bySettingHour: 8, minute: 0, second: 0, of: tomorrow) ?? now
+        }
+        let topOfHour = calendar.dateInterval(of: .hour, for: now)?.start ?? now
+        return calendar.date(byAdding: .hour, value: 1, to: topOfHour) ?? now
     }
 
     static func endsAfter(_ end: Date, _ start: Date) -> Bool {
@@ -276,9 +362,22 @@ struct LoadFormView: View {
     }
 
     private func loadExisting() {
-        guard !hasLoadedExisting, let existing = load?.draft ?? prefill else { return }
+        defer {
+            if original == nil {
+                original = draft
+                originalText = typedText
+            }
+        }
+        guard !hasLoadedExisting else { return }
         hasLoadedExisting = true
+        guard let existing = load?.draft ?? prefill else {
+            pickupDate = Self.suggestedPickup()
+            return
+        }
         reference = existing.reference
+        loadNumber = existing.loadNumber
+        brokerPhone = existing.brokerPhone
+        brokerEmail = existing.brokerEmail
         pickup = existing.pickup
         dropoff = existing.dropoff
         pickupDate = existing.pickupDate
@@ -322,7 +421,16 @@ struct LoadFormView: View {
             return new
         }()
 
+        // Addresses read off a scan are new until the load is saved, so
+        // cancelling doesn't leave them in the address book.
+        for place in [pickup, dropoff].compactMap({ $0 }) where place.modelContext == nil {
+            context.insert(place)
+        }
         target.apply(draft)
+        if load == nil, let document = scan?.document {
+            context.insert(document)
+            document.load = target
+        }
 
         dismiss()
     }

@@ -11,6 +11,8 @@ struct HistoryEntry {
     var distance: Double?
     var loadedDistance: Double?
     var isPaid: Bool
+    var invoicedAt: Date? = nil
+    var paidAt: Date? = nil
 
     init(
         customer: String,
@@ -40,6 +42,8 @@ struct HistoryEntry {
             loadedDistance: load.routeLoadedDistance,
             isPaid: load.isPaid
         )
+        invoicedAt = load.invoicedAt
+        paidAt = load.paidAt
     }
 }
 
@@ -54,11 +58,28 @@ struct HistoryTotals: Identifiable {
     let id: String
     let title: String
     let entries: [HistoryEntry]
+    /// The week's first day, when grouped by week.
+    var start: Date? = nil
 
     var loadCount: Int { entries.count }
     var pay: Double { entries.compactMap(\.rate).reduce(0, +) }
     /// Pay for loads delivered but not yet paid.
     var unpaid: Double { entries.filter { !$0.isPaid }.compactMap(\.rate).reduce(0, +) }
+
+    /// Average days from invoice to payment, over loads with both dates.
+    var averageDaysToPay: Int? {
+        let days = entries.compactMap { entry -> Double? in
+            guard let sent = entry.invoicedAt, let paid = entry.paidAt, paid >= sent else { return nil }
+            return paid.timeIntervalSince(sent) / 86_400
+        }
+        guard !days.isEmpty else { return nil }
+        return Int((days.reduce(0, +) / Double(days.count)).rounded())
+    }
+
+    /// How many loads `averageDaysToPay` is over.
+    var paidInvoiceCount: Int {
+        entries.filter { $0.invoicedAt != nil && $0.paidAt != nil }.count
+    }
 
     private var measured: [HistoryEntry] { entries.filter { $0.distance != nil } }
     var unmeasuredCount: Int { entries.count - measured.count }
@@ -103,7 +124,8 @@ enum History {
             HistoryTotals(
                 id: "\(start.timeIntervalSince1970)",
                 title: "Week of \(start.formatted(.dateTime.month(.abbreviated).day()))",
-                entries: group
+                entries: group,
+                start: start
             )
         }
     }
